@@ -241,7 +241,7 @@ router.put("/auth/teacher-profile", requireSameOrigin, requireSession, async (re
         });
     });
 
-    const expiresAt = establishSession(res, {
+    const expiresAt = await establishSession(res, {
       role: session.role,
       name,
       accountId: account.id,

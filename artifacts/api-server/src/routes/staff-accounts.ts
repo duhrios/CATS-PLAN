@@ -166,7 +166,7 @@ router.put("/auth/staff-accounts/:id", requireSameOrigin, requireAdmin, async (r
   if (!updated) return res.status(404).json({ error: "Conta administrativa não encontrada." });
 
   if (session?.accountId === id) {
-    establishSession(res, {
+    await establishSession(res, {
       role: session.role,
       name,
       accountId: id,

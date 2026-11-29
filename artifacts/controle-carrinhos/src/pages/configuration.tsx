@@ -500,6 +500,28 @@ export function ConfigurationPage() {
       <AdminNotifications />
       <OperatorSettingsPage embedded />
     </div>
+    <SectionCard title="Duração do login" eyebrow="Sessão neste dispositivo">
+      <div className="grid max-w-2xl gap-3 p-4 sm:grid-cols-[minmax(220px,280px)_1fr] sm:items-end sm:p-5">
+        <Field label="Manter sessão ativa por">
+          <select
+            value={campusSettings.sessionDurationHours ?? defaultCampusSettings.sessionDurationHours}
+            onChange={(event) => updateCampusSettings({
+              ...campusSettings,
+              sessionDurationHours: Number(event.target.value),
+            })}
+            className={`${inputClass} h-10`}
+            data-testid="select-session-duration"
+          >
+            {[1, 2, 4, 8, 12, 24, 48, 72].map((hours) => (
+              <option key={hours} value={hours}>{hours} horas</option>
+            ))}
+          </select>
+        </Field>
+        <p className="pb-2 text-xs leading-5 text-[hsl(var(--muted-foreground))]">
+          Padrão: 12 horas. Fechar a janela do app não encerra a sessão; este prazo vale para os próximos logins neste perfil do navegador.
+        </p>
+      </div>
+    </SectionCard>
     <div className="grid items-start gap-4 lg:grid-cols-2">
     <SectionCard title="Acesso do professor à planilha" eyebrow="Permissões de visualização">
       <div className="space-y-3 p-4 sm:p-5">

@@ -29,6 +29,21 @@ describe("operational state validation", () => {
     });
   });
 
+  it("accepts valid login durations and rejects out-of-range values", () => {
+    expect(validateOperationalState({
+      "controle-carrinhos-campus-settings": { sessionDurationHours: 12 },
+    })).not.toBeNull();
+    expect(validateOperationalState({
+      "controle-carrinhos-campus-settings": { sessionDurationHours: 0 },
+    })).toBeNull();
+    expect(validateOperationalState({
+      "controle-carrinhos-campus-settings": { sessionDurationHours: 73 },
+    })).toBeNull();
+    expect(validateOperationalState({
+      "controle-carrinhos-campus-settings": { sessionDurationHours: 1.5 },
+    })).toBeNull();
+  });
+
   describe("operational activity history", () => {
     it("keeps reserve returns, equipment changes, and Wi-Fi changes as separate events", () => {
       const previousState = {

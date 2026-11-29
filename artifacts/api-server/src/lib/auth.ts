@@ -17,7 +17,40 @@ export type AuthSession = {
 
 const cookieName = "cc_session";
 const adminBootstrapUsedKey = "admin-bootstrap-password-used-v1";
-const sessionDurationMs = 24 * 60 * 60 * 1000;
+const operationalStateSettingKey = "operational-state-v1";
+const campusSettingsStateKey = "controle-carrinhos-campus-settings";
+const defaultSessionDurationHours = 12;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const getConfiguredSessionDurationHours = async () => {
+  const [row] = await db
+    .select({ value: campusSettingsTable.value })
+    .from(campusSettingsTable)
+    .where(eq(campusSettingsTable.key, operationalStateSettingKey))
+    .limit(1);
+  if (!row) return defaultSessionDurationHours;
+
+  let state: unknown;
+  try {
+    state = JSON.parse(row.value);
+  } catch {
+    throw new Error("As configurações persistidas de sessão estão inválidas.");
+  }
+  if (!isRecord(state)) {
+    throw new Error("As configurações persistidas de sessão estão inválidas.");
+  }
+  const campusSettings = state[campusSettingsStateKey];
+  if (!isRecord(campusSettings) || campusSettings.sessionDurationHours === undefined) {
+    return defaultSessionDurationHours;
+  }
+  const hours = campusSettings.sessionDurationHours;
+  if (typeof hours !== "number" || !Number.isInteger(hours) || hours < 1 || hours > 72) {
+    throw new Error("A duração configurada da sessão deve estar entre 1 e 72 horas.");
+  }
+  return hours;
+};
 
 const sessionSecret = () => {
   const secret = process.env.SESSION_SECRET;
@@ -171,8 +204,12 @@ export const requireSuperAdmin: RequestHandler = (req, res, next) => {
 
 export const getAuthSession = (req: Request) => readAuthSession(req);
 
-export const establishSession = (res: Response, identity: Omit<AuthSession, "expiresAt">) => {
-  const expiresAt = Date.now() + sessionDurationMs;
+export const establishSession = async (
+  res: Response,
+  identity: Omit<AuthSession, "expiresAt">,
+) => {
+  const sessionDurationHours = await getConfiguredSessionDurationHours();
+  const expiresAt = Date.now() + sessionDurationHours * 60 * 60 * 1000;
   res.cookie(cookieName, encodeSession({ ...identity, expiresAt }), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",

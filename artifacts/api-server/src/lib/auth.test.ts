@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   authenticate,
   establishSession,
+  getConfiguredSessionDurationHours,
   hashPassword,
   isAllowedOrigin,
   readAuthSession,
@@ -22,6 +23,25 @@ const makeResponse = () => ({
   json: vi.fn().mockReturnThis(),
   cookie: vi.fn(),
 });
+
+const mockSessionDuration = (hours?: number) => {
+  const rows = hours === undefined
+    ? []
+    : [{
+        value: JSON.stringify({
+          "controle-carrinhos-campus-settings": {
+            sessionDurationHours: hours,
+          },
+        }),
+      }];
+  dbMock.select.mockReturnValueOnce({
+    from: () => ({
+      where: () => ({
+        limit: async () => rows,
+      }),
+    }),
+  });
+};
 
 describe("API authentication safeguards", () => {
   beforeEach(() => {
@@ -79,9 +99,10 @@ describe("API authentication safeguards", () => {
     expect(dbMock.select).toHaveBeenCalledTimes(1);
   });
 
-  it("signs a session cookie and reads back the authenticated identity", () => {
+  it("signs a persistent session cookie and reads back the authenticated identity", async () => {
+    mockSessionDuration();
     const response = makeResponse();
-    const expiresAt = establishSession(response as unknown as Response, {
+    const expiresAt = await establishSession(response as unknown as Response, {
       role: "operator",
       name: "Equipe TI",
       isSuperAdmin: false,
@@ -108,29 +129,54 @@ describe("API authentication safeguards", () => {
   });
 
   it.each(["admin", "operator", "user"] as const)(
-    "keeps %s sessions for 24 hours in this browser profile",
-    (role) => {
+    "keeps %s sessions for the default 12 hours in this browser profile",
+    async (role) => {
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-11-25T12:00:00.000Z"));
+      mockSessionDuration();
       const response = makeResponse();
-      const expiresAt = establishSession(response as unknown as Response, {
+      const expiresAt = await establishSession(response as unknown as Response, {
         role,
         name: "Usuário",
         isSuperAdmin: false,
         mustChangePassword: false,
       });
 
-      expect(expiresAt).toBe(Date.now() + 24 * 60 * 60 * 1000);
+      expect(expiresAt).toBe(Date.now() + 12 * 60 * 60 * 1000);
       expect(response.cookie.mock.calls[0][2]).toMatchObject({
         httpOnly: true,
-        maxAge: 24 * 60 * 60 * 1000,
+        maxAge: 12 * 60 * 60 * 1000,
       });
     },
   );
 
-  it("rejects expired and tampered sessions", () => {
+  it("applies the administrator-configured session duration", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-25T12:00:00.000Z"));
+    mockSessionDuration(8);
     const response = makeResponse();
-    establishSession(response as unknown as Response, {
+    const expiresAt = await establishSession(response as unknown as Response, {
+      role: "admin",
+      name: "Administrador",
+      isSuperAdmin: true,
+      mustChangePassword: false,
+    });
+
+    expect(expiresAt).toBe(Date.now() + 8 * 60 * 60 * 1000);
+    expect(response.cookie.mock.calls[0][2]).toMatchObject({
+      maxAge: 8 * 60 * 60 * 1000,
+    });
+  });
+
+  it("uses the default duration when no setting exists", async () => {
+    mockSessionDuration();
+    await expect(getConfiguredSessionDurationHours()).resolves.toBe(12);
+  });
+
+  it("rejects expired and tampered sessions", async () => {
+    mockSessionDuration();
+    const response = makeResponse();
+    await establishSession(response as unknown as Response, {
       role: "user",
       name: "Docente",
       accountId: 15,

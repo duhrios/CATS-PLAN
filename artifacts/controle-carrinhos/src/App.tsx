@@ -77,7 +77,7 @@ function Router() {
     pathname === "/operador" || pathname.startsWith("/operador/");
   const supportRoute = pathname === "/suporte";
   useEffect(() => {
-    if (publicRoute) {
+    if (publicRoute && pathname !== "/") {
       setStoredRole(getAuthenticatedRole());
       setSessionChecking(false);
       return onAuthenticatedSessionChange(() => {
@@ -111,7 +111,21 @@ function Router() {
       window.removeEventListener("focus", syncSession);
       unsubscribe();
     };
-  }, [location, publicRoute]);
+  }, [location, pathname, publicRoute]);
+  if (pathname === "/" && sessionChecking) return null;
+  if (pathname === "/" && storedRole) {
+    return (
+      <RoleRedirect
+        role={
+          mustChangePassword
+            ? "password"
+            : storedRole === "operator"
+              ? "operator"
+              : storedRole
+        }
+      />
+    );
+  }
   if (!publicRoute && sessionChecking) return null;
   if (!publicRoute && !storedRole) return <RoleRedirect role="access" />;
   if (mustChangePassword && pathname !== "/admin/alterar-senha") {

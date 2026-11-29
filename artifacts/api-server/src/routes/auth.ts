@@ -89,7 +89,7 @@ router.post("/auth/login", requireSameOrigin, async (req, res) => {
         await authenticate("admin", username, password)
       : await authenticate(role, username, password);
     if (!identity) return res.status(401).json({ error: "Nome ou senha inválidos." });
-    const expiresAt = establishSession(res, identity);
+    const expiresAt = await establishSession(res, identity);
     return res.json({ ...identity, expiresAt });
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("SESSION_SECRET")) {
@@ -182,7 +182,7 @@ router.put(
       isSuperAdmin: session.isSuperAdmin,
       mustChangePassword: false,
     };
-    const expiresAt = establishSession(res, identity);
+    const expiresAt = await establishSession(res, identity);
     return res.json({ ...identity, expiresAt });
   },
 );

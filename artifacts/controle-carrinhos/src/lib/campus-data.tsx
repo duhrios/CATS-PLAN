@@ -779,6 +779,7 @@ export type CampusSettings = {
   sameDayBookingEnabled: boolean;
   sameDayBookingWindows: ReservationTimeWindow[];
   reservationFreezeHours: number;
+  sessionDurationHours: number;
   reserveUnits: string[];
   reserveResponsiblePeople?: ReserveResponsiblePerson[];
 };
@@ -795,6 +796,7 @@ export const defaultCampusSettings: CampusSettings = {
   sameDayBookingEnabled: false,
   sameDayBookingWindows: [{ start: "12:00", end: "13:00" }],
   reservationFreezeHours: 24,
+  sessionDurationHours: 12,
   reserveUnits: [],
   reserveResponsiblePeople: [],
 };

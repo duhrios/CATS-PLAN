@@ -228,6 +228,20 @@ export const validateOperationalState = (
       (!Array.isArray(item) || !item.every((id) => typeof id === "string"))
     ) return null;
   }
+  const campusSettings = state["controle-carrinhos-campus-settings"];
+  if (campusSettings !== undefined) {
+    if (!isRecord(campusSettings)) return null;
+    const sessionDurationHours = campusSettings.sessionDurationHours;
+    if (
+      sessionDurationHours !== undefined &&
+      (
+        typeof sessionDurationHours !== "number" ||
+        !Number.isInteger(sessionDurationHours) ||
+        sessionDurationHours < 1 ||
+        sessionDurationHours > 72
+      )
+    ) return null;
+  }
   if (Buffer.byteLength(JSON.stringify(state), "utf8") > maxStateBytes) return null;
   return state;
 };

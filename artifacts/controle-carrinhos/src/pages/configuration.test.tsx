@@ -32,6 +32,7 @@ vi.mock("@/lib/campus-data", async (importOriginal) => ({
       sameDayBookingEnabled: false,
       sameDayBookingWindows: [{ start: "12:00", end: "13:00" }],
       reservationFreezeHours: 24,
+      sessionDurationHours: 12,
       reserveUnits: [],
     },
     updateCampusSettings,
@@ -134,6 +135,7 @@ describe("configuration data maintenance", () => {
     fireEvent.change(screen.getByTestId("same-day-window-start-0"), {
       target: { value: "11:00" },
     });
+
     expect(updateCampusSettings).toHaveBeenLastCalledWith(expect.objectContaining({
       sameDayBookingWindows: [{ start: "11:00", end: "13:00" }],
     }));
@@ -143,6 +145,21 @@ describe("configuration data maintenance", () => {
     });
     expect(updateCampusSettings).toHaveBeenLastCalledWith(expect.objectContaining({
       reservationFreezeHours: 4,
+    }));
+  });
+
+  it("lets administrators configure the login duration", async () => {
+    render(<ConfigurationPage />);
+    await waitFor(() =>
+      expect(screen.getByTestId("toggle-teacher-spreadsheet")).toBeChecked(),
+    );
+
+    fireEvent.change(screen.getByTestId("select-session-duration"), {
+      target: { value: "8" },
+    });
+
+    expect(updateCampusSettings).toHaveBeenCalledWith(expect.objectContaining({
+      sessionDurationHours: 8,
     }));
   });
 
