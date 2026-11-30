@@ -5,6 +5,7 @@ import {
   Upload,
   Volume2,
   Vibrate,
+  X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -32,11 +33,42 @@ export function OperatorSettingsPage({
   const [settings, setSettings] =
     useState<OperatorSettings>(readOperatorSettings);
   const [toneUploadError, setToneUploadError] = useState("");
+  const [isTestingAlert, setIsTestingAlert] = useState(false);
   const toneFileInputRef = useRef<HTMLInputElement>(null);
+  const testAlertStopRef = useRef<(() => void) | null>(null);
+  const testAlertTimeoutRef = useRef<number | null>(null);
   useEffect(
     () => subscribeToOperatorAudioErrors((message) => toast.error(message)),
     [],
   );
+  useEffect(
+    () => () => {
+      testAlertStopRef.current?.();
+      if (testAlertTimeoutRef.current !== null) {
+        window.clearTimeout(testAlertTimeoutRef.current);
+      }
+    },
+    [],
+  );
+  const stopTestAlert = () => {
+    testAlertStopRef.current?.();
+    testAlertStopRef.current = null;
+    if (testAlertTimeoutRef.current !== null) {
+      window.clearTimeout(testAlertTimeoutRef.current);
+      testAlertTimeoutRef.current = null;
+    }
+    setIsTestingAlert(false);
+  };
+  const testAlert = () => {
+    stopTestAlert();
+    testAlertStopRef.current = playOperatorAlert(settings, 2);
+    setIsTestingAlert(true);
+    testAlertTimeoutRef.current = window.setTimeout(() => {
+      testAlertStopRef.current = null;
+      testAlertTimeoutRef.current = null;
+      setIsTestingAlert(false);
+    }, settings.alarmDurationSeconds * 1000);
+  };
   const saveSettings = (next: OperatorSettings) => {
     window.localStorage.setItem(
       operatorSettingsStorageKey,
@@ -100,7 +132,7 @@ export function OperatorSettingsPage({
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => playOperatorAlert(settings, 2)}
+              onClick={testAlert}
             >
               <Volume2 size={15} /> Testar aviso
             </Button>
@@ -114,13 +146,25 @@ export function OperatorSettingsPage({
       >
         <div className="grid max-w-2xl gap-5 p-5">
           {embedded && (
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => playOperatorAlert(settings, 2)}
-            >
-              <Volume2 size={15} /> Testar aviso
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                className="flex-1"
+                onClick={testAlert}
+              >
+                <Volume2 size={15} /> Testar aviso
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={stopTestAlert}
+                disabled={!isTestingAlert}
+                data-testid="button-cancel-test-alert"
+              >
+                <X size={15} /> Cancelar
+              </Button>
+            </div>
           )}
           <Field
             label={

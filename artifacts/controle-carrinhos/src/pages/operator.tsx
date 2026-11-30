@@ -23,6 +23,7 @@ import {
   todayISO,
 } from "@/components/app-ui";
 import {
+  hasFixedWifiCoverage,
   isReservationInProgress,
   type CartMovement,
   type Reservation,
@@ -691,8 +692,7 @@ export function OperatorPage() {
   const handleAlarmMove = (reservation: Reservation) => {
     const timing = canUpdateMovement(reservation.start, reservation.end);
     if (!timing.allowed) return;
-    const roomWifi = wifiRooms.find((room) => room.room === reservation.room);
-    const roomNeedsAntenna = !roomWifi || !roomWifi.hasWifi;
+    const roomNeedsAntenna = !hasFixedWifiCoverage(wifiRooms, reservation.room);
     const mobileAntenna = wifiPoints.find(
       (point) =>
         point.type === "Antena volante" &&
@@ -1011,10 +1011,10 @@ export function OperatorPage() {
                   (entry) => entry.reservationId === item.id,
                 );
                 const status = movement?.status ?? "Não movido";
-                const roomWifi = wifiRooms.find(
-                  (room) => room.room === item.room,
+                const roomNeedsAntenna = !hasFixedWifiCoverage(
+                  wifiRooms,
+                  item.room,
                 );
-                const roomNeedsAntenna = !roomWifi || !roomWifi.hasWifi;
                 const mobileAntenna = wifiPoints.find(
                   (point) =>
                     point.type === "Antena volante" &&

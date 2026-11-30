@@ -496,57 +496,60 @@ export function ConfigurationPage() {
   };
   return <div className="animate-rise space-y-5">
     <PageHeader eyebrow="Acesso exclusivo · Administrador" title="Configuração" description="Ações de manutenção do sistema e validação rápida de fluxos do aplicativo." />
-    <div className="space-y-5">
-      <AdminNotifications />
-      <OperatorSettingsPage embedded />
-    </div>
-    <SectionCard title="Duração do login" eyebrow="Sessão neste dispositivo">
-      <div className="grid max-w-2xl gap-3 p-4 sm:grid-cols-[minmax(220px,280px)_1fr] sm:items-end sm:p-5">
-        <Field label="Manter sessão ativa por">
-          <select
-            value={campusSettings.sessionDurationHours ?? defaultCampusSettings.sessionDurationHours}
-            onChange={(event) => updateCampusSettings({
-              ...campusSettings,
-              sessionDurationHours: Number(event.target.value),
-            })}
-            className={`${inputClass} h-10`}
-            data-testid="select-session-duration"
-          >
-            {[1, 2, 4, 8, 12, 24, 48, 72].map((hours) => (
-              <option key={hours} value={hours}>{hours} horas</option>
-            ))}
-          </select>
-        </Field>
-        <p className="pb-2 text-xs leading-5 text-[hsl(var(--muted-foreground))]">
-          Padrão: 12 horas. Fechar a janela do app não encerra a sessão; este prazo vale para os próximos logins neste perfil do navegador.
-        </p>
+    <AdminNotifications />
+    <SectionCard
+      title="Configurações operacionais"
+      eyebrow="Administração do sistema"
+      defaultExpanded
+    >
+      <div className="grid items-start gap-4 p-4 lg:grid-cols-2">
+        <SectionCard title="Duração do login" eyebrow="Sessão neste dispositivo">
+          <div className="grid max-w-2xl gap-3 p-4 sm:grid-cols-[minmax(220px,280px)_1fr] sm:items-end sm:p-5">
+            <Field label="Manter sessão ativa por">
+              <select
+                value={campusSettings.sessionDurationHours ?? defaultCampusSettings.sessionDurationHours}
+                onChange={(event) => updateCampusSettings({
+                  ...campusSettings,
+                  sessionDurationHours: Number(event.target.value),
+                })}
+                className={`${inputClass} h-10`}
+                data-testid="select-session-duration"
+              >
+                {[1, 2, 4, 8, 12, 24, 48, 72].map((hours) => (
+                  <option key={hours} value={hours}>{hours} horas</option>
+                ))}
+              </select>
+            </Field>
+            <p className="pb-2 text-xs leading-5 text-[hsl(var(--muted-foreground))]">
+              Padrão: 12 horas. Fechar a janela do app não encerra a sessão; este prazo vale para os próximos logins neste perfil do navegador.
+            </p>
+          </div>
+        </SectionCard>
+        <SectionCard title="Identidade do colégio" eyebrow="Dados institucionais">
+          <div className="grid max-w-2xl gap-3 p-4 sm:grid-cols-2 sm:p-5">
+            <Field label="Nome do colégio">
+              <input value={campusSettings.campusName} onChange={(event) => updateCampusSettings({ ...campusSettings, campusName: event.target.value })} className={`${inputClass} h-9`} />
+            </Field>
+            <Field label="Nome do administrador">
+              <input value={campusSettings.coordinatorName} onChange={(event) => updateCampusSettings({ ...campusSettings, coordinatorName: event.target.value })} className={`${inputClass} h-9`} placeholder="Nome da pessoa responsável" />
+            </Field>
+            <Field label="Nome da seção">
+              <input value={campusSettings.agendaLabel} onChange={(event) => updateCampusSettings({ ...campusSettings, agendaLabel: event.target.value })} className={`${inputClass} h-9`} />
+            </Field>
+          </div>
+        </SectionCard>
       </div>
     </SectionCard>
-    <div className="grid items-start gap-4 lg:grid-cols-2">
-    <SectionCard title="Acesso do professor à planilha" eyebrow="Permissões de visualização">
-      <div className="space-y-3 p-4 sm:p-5">
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[hsl(var(--border))] p-4 text-sm">
-          <input
-            type="checkbox"
-            checked={teacherSpreadsheetEnabled}
-            disabled={teacherSpreadsheetLoading || teacherSpreadsheetSaving}
-            onChange={() => void toggleTeacherSpreadsheet()}
-            className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]"
-            data-testid="toggle-teacher-spreadsheet"
-          />
-          <span>
-            <span className="block font-semibold">Permitir que professores vejam a Visão Rápida da planilha</span>
-            <span className="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">
-              Professores terão acesso somente à visualização semanal rápida, sem mover ou editar agendamentos.
-            </span>
-          </span>
-        </label>
-        {teacherSpreadsheetLoading && <p role="status" className="text-xs text-[hsl(var(--muted-foreground))]">Carregando configuração...</p>}
-        {teacherSpreadsheetSaving && <p role="status" className="text-xs text-[hsl(var(--muted-foreground))]">Salvando configuração...</p>}
-        {teacherSpreadsheetError && <p role="alert" className="rounded-lg bg-[hsl(var(--destructive)/.1)] p-3 text-xs font-semibold text-[hsl(var(--destructive))]">{teacherSpreadsheetError}</p>}
-      </div>
-    </SectionCard>
-    <SectionCard title="Agendamentos dos carrinhos" eyebrow="Planilha de professores">
+    <SectionCard
+      title="Agenda/Chromebooks"
+      eyebrow="Agendamentos e disponibilidade"
+      defaultExpanded
+    >
+      <div className="grid items-start gap-4 p-4 lg:grid-cols-2">
+    <SectionCard
+      title="Agendamentos dos carrinhos"
+      eyebrow="Planilha de professores"
+    >
       <div className="flex flex-col gap-3 p-4 text-sm text-[hsl(var(--muted-foreground))] sm:p-5">
         <p>Use o modelo com Data, Professor, Disciplina, Turma, Sala, Período, Início, Fim, Carrinho e Quantidade.</p>
         <div className="flex flex-wrap gap-2">
@@ -556,7 +559,10 @@ export function ConfigurationPage() {
         </div>
       </div>
     </SectionCard>
-    <SectionCard title="Movimentação dos carrinhos" eyebrow="Configurações operacionais">
+    <SectionCard
+      title="Movimentação dos carrinhos"
+      eyebrow="Operação dos carrinhos"
+    >
       <div className="grid max-w-2xl gap-3 p-4 sm:grid-cols-2 sm:p-5">
         <Field label="Intervalo do alerta (minutos)">
           <input type="number" min="1" max="60" value={movementSettings.alertIntervalMinutes} onChange={(event) => updateMovementSettings({ ...movementSettings, alertIntervalMinutes: Math.max(1, Number(event.target.value)) })} className={`${inputClass} h-9`} />
@@ -581,10 +587,39 @@ export function ConfigurationPage() {
         </label>
       </div>
     </SectionCard>
-    <SectionCard title="Congelamento e agendamento no mesmo dia" eyebrow="Disponibilidade da agenda">
+    <SectionCard
+      title="Acesso do professor à planilha"
+      eyebrow="Permissões de visualização"
+    >
+      <div className="space-y-3 p-4 sm:p-5">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[hsl(var(--border))] p-4 text-sm">
+          <input
+            type="checkbox"
+            checked={teacherSpreadsheetEnabled}
+            disabled={teacherSpreadsheetLoading || teacherSpreadsheetSaving}
+            onChange={() => void toggleTeacherSpreadsheet()}
+            className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]"
+            data-testid="toggle-teacher-spreadsheet"
+          />
+          <span>
+            <span className="block font-semibold">Permitir que professores vejam a Visão Rápida da planilha</span>
+            <span className="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">
+              Professores terão acesso somente à visualização semanal rápida, sem mover ou editar agendamentos.
+            </span>
+          </span>
+        </label>
+        {teacherSpreadsheetLoading && <p role="status" className="text-xs text-[hsl(var(--muted-foreground))]">Carregando configuração...</p>}
+        {teacherSpreadsheetSaving && <p role="status" className="text-xs text-[hsl(var(--muted-foreground))]">Salvando configuração...</p>}
+        {teacherSpreadsheetError && <p role="alert" className="rounded-lg bg-[hsl(var(--destructive)/.1)] p-3 text-xs font-semibold text-[hsl(var(--destructive))]">{teacherSpreadsheetError}</p>}
+      </div>
+    </SectionCard>
+    <SectionCard
+      title="Congelamento e agendamento no mesmo dia"
+      eyebrow="Disponibilidade da agenda"
+    >
       <div className="space-y-4 p-4 sm:p-5">
         <p className="max-w-3xl text-sm leading-6 text-[hsl(var(--muted-foreground))]">
-          Defina quando os professores podem agendar ou alterar aulas. Por padrão, os agendamentos do mesmo dia ficam bloqueados e alterações futuras fecham 24 horas antes.
+          Defina quando os professores podem agendar ou alterar aulas. As regras de agendamento no mesmo dia são independentes do prazo para cancelar ou alterar aulas futuras.
         </p>
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[hsl(var(--border))] p-4 text-sm">
           <input
@@ -602,23 +637,46 @@ export function ConfigurationPage() {
           </span>
         </label>
         <div className="grid max-w-3xl gap-4 md:grid-cols-[minmax(220px,280px)_1fr]">
-          <Field label="Congelar alterações de aulas antes do início (horas)">
-            <input
-              type="number"
-              min="0"
-              max="168"
-              step="1"
-              value={reservationFreezeHours}
-              onChange={(event) => updateReservationPolicy({
-                reservationFreezeHours: Math.min(168, Math.max(0, Number(event.target.value) || 0)),
-              })}
-              className={`${inputClass} h-10`}
-              data-testid="input-reservation-freeze-hours"
-            />
-            <span className="mt-1 block text-[11px] text-[hsl(var(--muted-foreground))]">
-              Aplicado a cancelamentos e alterações de aulas futuras. Use 0 para não congelar com antecedência.
-            </span>
-          </Field>
+          <div className="space-y-3">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[hsl(var(--border))] p-4 text-sm">
+              <input
+                type="checkbox"
+                checked={campusSettings.reservationFreezeEnabled ?? defaultCampusSettings.reservationFreezeEnabled}
+                onChange={(event) => updateReservationPolicy({
+                  reservationFreezeEnabled: event.target.checked,
+                  reservationFreezeHours: event.target.checked
+                    ? (reservationFreezeHours || defaultCampusSettings.reservationFreezeHours)
+                    : reservationFreezeHours,
+                })}
+                className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]"
+                data-testid="toggle-reservation-freeze"
+              />
+              <span>
+                <span className="block font-semibold">Bloquear cancelamentos e alterações antes da aula</span>
+                <span className="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">
+                  Quando desativado, aulas futuras podem ser canceladas ou alteradas até o início.
+                </span>
+              </span>
+            </label>
+            <Field label="Prazo de bloqueio antes do início (horas)">
+              <input
+                type="number"
+                min="1"
+                max="168"
+                step="1"
+                value={reservationFreezeHours}
+                disabled={!(campusSettings.reservationFreezeEnabled ?? defaultCampusSettings.reservationFreezeEnabled)}
+                onChange={(event) => updateReservationPolicy({
+                  reservationFreezeHours: Math.min(168, Math.max(1, Number(event.target.value) || 1)),
+                })}
+                className={`${inputClass} h-10`}
+                data-testid="input-reservation-freeze-hours"
+              />
+              <span className="mt-1 block text-[11px] text-[hsl(var(--muted-foreground))]">
+                O professor poderá cancelar ou alterar até esse número de horas antes da aula.
+              </span>
+            </Field>
+          </div>
           <div className="space-y-2">
             <p className="text-xs font-semibold text-[hsl(var(--foreground))]">Faixas liberadas no mesmo dia</p>
             {sameDayBookingWindows.map((window, index) => (
@@ -671,19 +729,11 @@ export function ConfigurationPage() {
         </div>
       </div>
     </SectionCard>
-    <SectionCard title="Identidade do colégio" eyebrow="Configurações operacionais">
-      <div className="grid max-w-2xl gap-3 p-4 sm:grid-cols-2 sm:p-5">
-        <Field label="Nome do colégio">
-          <input value={campusSettings.campusName} onChange={(event) => updateCampusSettings({ ...campusSettings, campusName: event.target.value })} className={`${inputClass} h-9`} />
-        </Field>
-        <Field label="Nome do administrador">
-          <input value={campusSettings.coordinatorName} onChange={(event) => updateCampusSettings({ ...campusSettings, coordinatorName: event.target.value })} className={`${inputClass} h-9`} placeholder="Nome da pessoa responsável" />
-        </Field>
-        <Field label="Nome da seção">
-          <input value={campusSettings.agendaLabel} onChange={(event) => updateCampusSettings({ ...campusSettings, agendaLabel: event.target.value })} className={`${inputClass} h-9`} />
-        </Field>
       </div>
     </SectionCard>
+    <div className="space-y-5">
+      <OperatorSettingsPage embedded />
+    </div>
     <SectionCard title="Manutenção de dados" eyebrow="Operações irreversíveis">
       <div className="p-5">
         <div className="mb-4 flex items-start gap-3 rounded-2xl border border-[hsl(var(--destructive)/.35)] bg-[hsl(var(--destructive)/.06)] p-4 text-sm"><AlertTriangle size={18} className="mt-0.5 text-[hsl(var(--destructive))]" /><p>As ações abaixo apagam dados locais permanentemente. Confirme somente quando necessário.</p></div>
@@ -692,7 +742,6 @@ export function ConfigurationPage() {
         </div>
       </div>
     </SectionCard>
-    </div>
     {pendingAction && <Modal title="Confirmar ação protegida" onClose={dismissAction}>
       <form className="space-y-5 p-5 sm:p-6" onSubmit={confirmAction}>
         <p className="text-sm leading-6 text-[hsl(var(--muted-foreground))]">Esta operação exige autorização do superadministrador. Informe as credenciais dele para executar <strong>{pendingAction[1]}</strong>.</p>

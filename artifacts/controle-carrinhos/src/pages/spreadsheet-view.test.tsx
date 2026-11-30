@@ -539,11 +539,17 @@ describe("teacher spreadsheet view", () => {
     await waitFor(() => expect(quickWeekScroll.scrollLeft).toBe(initialFocusLeft));
     quickWeekTopScroll.scrollLeft = 320;
     fireEvent.scroll(quickWeekTopScroll);
-    await waitFor(() => expect(quickWeekScroll.scrollLeft).toBe(320));
+    expect(quickWeekScroll.scrollLeft).toBe(320);
 
     quickWeekScroll.scrollLeft = 640;
     fireEvent.scroll(quickWeekScroll);
-    await waitFor(() => expect(quickWeekTopScroll.scrollLeft).toBe(640));
+    expect(quickWeekTopScroll.scrollLeft).toBe(640);
+
+    quickWeekTopScroll.scrollLeft = 960;
+    fireEvent.scroll(quickWeekTopScroll);
+    quickWeekScroll.scrollLeft = 1280;
+    fireEvent.scroll(quickWeekScroll);
+    expect(quickWeekTopScroll.scrollLeft).toBe(1280);
 
     fireEvent.click(completeTab);
     expect(completeTab).toHaveAttribute("aria-selected", "true");

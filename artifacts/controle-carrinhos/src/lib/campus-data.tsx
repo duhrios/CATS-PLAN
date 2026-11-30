@@ -155,7 +155,8 @@ export type Reservation = {
 
 export const canCancelReservation = (
   reservation: Pick<Reservation, "date" | "start" | "end">,
-  settingsOrNow: Pick<CampusSettings, "sameDayBookingEnabled" | "sameDayBookingWindows" | "reservationFreezeHours"> | Date = defaultCampusSettings,
+  settingsOrNow: (Pick<CampusSettings, "sameDayBookingEnabled" | "sameDayBookingWindows" | "reservationFreezeHours"> &
+    Partial<Pick<CampusSettings, "reservationFreezeEnabled">>) | Date = defaultCampusSettings,
   explicitNow = new Date(),
 ) => {
   const settings = settingsOrNow instanceof Date ? defaultCampusSettings : settingsOrNow;
@@ -183,6 +184,7 @@ export const canCancelReservation = (
         true,
       );
   }
+  if (settings.reservationFreezeEnabled === false) return true;
   const startsAt = new Date(`${reservation.date}T${start}:00-03:00`);
   const freezeHours = Number.isFinite(settings.reservationFreezeHours)
     ? Math.max(0, Math.min(168, settings.reservationFreezeHours))
@@ -762,6 +764,21 @@ export const initialWifiRooms = [
   { room: "Sala 21", hasWifi: false },
   { room: "Laboratório 02", hasWifi: true },
 ];
+export const findWifiRoom = (
+  wifiRooms: readonly { room: string; hasWifi: boolean }[],
+  roomName: string,
+) => {
+  const normalizedRoomName = roomName.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+  return wifiRooms.find(
+    (room) =>
+      room.room.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-BR") ===
+      normalizedRoomName,
+  );
+};
+export const hasFixedWifiCoverage = (
+  wifiRooms: readonly { room: string; hasWifi: boolean }[],
+  roomName: string,
+) => findWifiRoom(wifiRooms, roomName)?.hasWifi ?? true;
 export type MovementSettings = {
   alertIntervalMinutes: number;
   alertRepeat: number;
@@ -778,6 +795,7 @@ export type CampusSettings = {
   reservationLimit: number;
   sameDayBookingEnabled: boolean;
   sameDayBookingWindows: ReservationTimeWindow[];
+  reservationFreezeEnabled: boolean;
   reservationFreezeHours: number;
   sessionDurationHours: number;
   reserveUnits: string[];
@@ -795,11 +813,22 @@ export const defaultCampusSettings: CampusSettings = {
   reservationLimit: 10,
   sameDayBookingEnabled: false,
   sameDayBookingWindows: [{ start: "12:00", end: "13:00" }],
+  reservationFreezeEnabled: true,
   reservationFreezeHours: 24,
   sessionDurationHours: 12,
   reserveUnits: [],
   reserveResponsiblePeople: [],
 };
+
+const normalizeCampusSettings = (
+  settings: Partial<CampusSettings>,
+): CampusSettings => ({
+  ...defaultCampusSettings,
+  ...settings,
+  reservationFreezeEnabled:
+    settings.reservationFreezeEnabled ??
+    settings.reservationFreezeHours !== 0,
+});
 
 const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 const brazilDateTimeParts = (date: Date) => {
@@ -1068,8 +1097,7 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
       {},
     );
     return {
-      ...defaultCampusSettings,
-      ...savedSettings,
+      ...normalizeCampusSettings(savedSettings),
       campusName:
         savedSettings.campusName === "Colégio Vila Nova"
           ? ""
@@ -1347,7 +1375,7 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
         } else if (key === movementSettingsStorageKey && typeof value === "object" && !Array.isArray(value) && value !== null) {
           setMovementSettings({ ...defaultMovementSettings, ...value as Partial<MovementSettings> });
         } else if (key === "controle-carrinhos-campus-settings" && typeof value === "object" && !Array.isArray(value) && value !== null) {
-          setCampusSettings({ ...defaultCampusSettings, ...value as Partial<CampusSettings> });
+          setCampusSettings(normalizeCampusSettings(value as Partial<CampusSettings>));
         }
         window.localStorage.setItem(key, JSON.stringify(value));
       }

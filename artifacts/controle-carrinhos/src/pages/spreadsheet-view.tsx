@@ -694,33 +694,13 @@ function QuickAccess({
   const topWeekScrollRef = useRef<HTMLDivElement>(null);
   const weekScrollRef = useRef<HTMLDivElement>(null);
   const appliedFocusRequestRef = useRef<number | null>(null);
-  const pendingWeekScrollSourceRef = useRef<"top" | "bottom" | null>(null);
-  const weekScrollFrameRef = useRef<number | null>(null);
   const syncWeekScroll = (source: "top" | "bottom") => {
-    pendingWeekScrollSourceRef.current = source;
-    if (weekScrollFrameRef.current !== null) return;
-    const requestFrame = window.requestAnimationFrame?.bind(window) ??
-      ((callback: FrameRequestCallback) => window.setTimeout(callback, 0));
-    weekScrollFrameRef.current = requestFrame(() => {
-      weekScrollFrameRef.current = null;
-      const pendingSource = pendingWeekScrollSourceRef.current;
-      pendingWeekScrollSourceRef.current = null;
-      if (!pendingSource) return;
-      const sourceElement = pendingSource === "top" ? topWeekScrollRef.current : weekScrollRef.current;
-      const target = pendingSource === "top" ? weekScrollRef.current : topWeekScrollRef.current;
-      if (sourceElement && target && target.scrollLeft !== sourceElement.scrollLeft) {
-        target.scrollLeft = sourceElement.scrollLeft;
-      }
-    });
-  };
-  useEffect(() => () => {
-    if (weekScrollFrameRef.current === null) return;
-    if (window.cancelAnimationFrame) {
-      window.cancelAnimationFrame(weekScrollFrameRef.current);
-    } else {
-      window.clearTimeout(weekScrollFrameRef.current);
+    const sourceElement = source === "top" ? topWeekScrollRef.current : weekScrollRef.current;
+    const target = source === "top" ? weekScrollRef.current : topWeekScrollRef.current;
+    if (sourceElement && target && target.scrollLeft !== sourceElement.scrollLeft) {
+      target.scrollLeft = sourceElement.scrollLeft;
     }
-  }, []);
+  };
   useEffect(() => {
     if (!focusRequest || appliedFocusRequestRef.current === focusRequest.id) return;
     const targetIndex = dates.findIndex(

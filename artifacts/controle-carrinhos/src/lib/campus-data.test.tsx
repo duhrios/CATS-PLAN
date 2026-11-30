@@ -7,6 +7,8 @@ import {
   canCancelReservation,
   cartScheduleWeekdays,
   defaultCartSchedules,
+  findWifiRoom,
+  hasFixedWifiCoverage,
   getCartScheduleForDate,
   initialAdminAccounts,
   initialCarts,
@@ -506,6 +508,38 @@ describe('Campus data core logic', () => {
     expect(canCancelReservation(reservation, new Date('2026-09-24T07:00:01-03:00'))).toBe(false);
     expect(canCancelReservation(reservation, new Date('2026-09-25T06:00:00-03:00'))).toBe(false);
     expect(canCancelReservation(reservation, new Date('2026-09-25T08:00:00-03:00'))).toBe(false);
+  });
+
+  it("uses consistent Wi-Fi coverage when room names differ by spacing or case", () => {
+    const rooms = [
+      { room: "Sala 46", hasWifi: true },
+      { room: "Sala 01", hasWifi: false },
+    ];
+
+    expect(findWifiRoom(rooms, " sala   46 ")).toEqual(rooms[0]);
+    expect(hasFixedWifiCoverage(rooms, "SALA 46")).toBe(true);
+    expect(hasFixedWifiCoverage(rooms, "Sala 01")).toBe(false);
+    expect(hasFixedWifiCoverage(rooms, "Sala 99")).toBe(true);
+  });
+
+  it("allows future cancellations when the administrator disables the freeze", () => {
+    const reservation = {
+      date: "2026-09-25",
+      start: "07:00",
+      end: "07:45",
+    };
+    const policy = {
+      sameDayBookingEnabled: false,
+      sameDayBookingWindows: [],
+      reservationFreezeEnabled: false,
+      reservationFreezeHours: 24,
+    };
+
+    expect(canCancelReservation(
+      reservation,
+      policy,
+      new Date("2026-09-24T06:30:00-03:00"),
+    )).toBe(true);
   });
 
   it("uses configured same-day windows and cutoff hours for teacher changes", () => {

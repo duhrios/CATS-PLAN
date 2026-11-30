@@ -33,6 +33,7 @@ describe("operator custom tone settings", () => {
     window.localStorage.clear();
     vi.clearAllMocks();
     readOperatorSettings.mockReturnValue(baseSettings);
+    playOperatorAlert.mockReturnValue(vi.fn());
   });
 
   it("uses a styled file picker and saves a selected audio file", async () => {
@@ -134,5 +135,21 @@ describe("operator custom tone settings", () => {
 
     expect(screen.getByText("Lembretes de movimentação")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /testar aviso/i })).toBeInTheDocument();
+    expect(screen.getByTestId("button-cancel-test-alert")).toBeDisabled();
+  });
+
+  it("stops a test alert when cancel is clicked", () => {
+    const stopAlert = vi.fn();
+    playOperatorAlert.mockReturnValue(stopAlert);
+    render(<OperatorSettingsPage embedded />);
+
+    fireEvent.click(screen.getByRole("button", { name: /testar aviso/i }));
+    const cancelButton = screen.getByTestId("button-cancel-test-alert");
+    expect(cancelButton).toBeEnabled();
+
+    fireEvent.click(cancelButton);
+
+    expect(stopAlert).toHaveBeenCalledOnce();
+    expect(cancelButton).toBeDisabled();
   });
 });

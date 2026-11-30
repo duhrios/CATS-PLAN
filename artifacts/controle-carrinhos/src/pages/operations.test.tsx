@@ -10,10 +10,11 @@ import {
   WifiPage,
 } from "./operations";
 
-const { useCampusData, loadTeacherAccounts, loadSharedHistory } = vi.hoisted(() => ({
+const { useCampusData, loadTeacherAccounts, loadSharedHistory, roomOptions } = vi.hoisted(() => ({
   useCampusData: vi.fn(),
   loadTeacherAccounts: vi.fn(),
   loadSharedHistory: vi.fn(),
+  roomOptions: [] as string[],
 }));
 
 vi.mock("@/lib/campus-data", async (importOriginal) => {
@@ -24,7 +25,7 @@ vi.mock("@/lib/campus-data", async (importOriginal) => {
 vi.mock("@/lib/room-directory", () => ({
   useRoomDirectory: () => ({
     classEntries: [],
-    roomOptions: [],
+    roomOptions,
     roomForClass: (className: string) => className ? "Sala 22" : "",
     classesForRoom: () => [],
     roomOptionsForSegment: () => ["Sala 22"],
@@ -37,6 +38,10 @@ vi.mock("@/lib/teacher-accounts", () => ({
 }));
 
 vi.mock("@/lib/history-api", () => ({ loadSharedHistory }));
+
+beforeEach(() => {
+  roomOptions.length = 0;
+});
 
 describe("reservation calendar visibility", () => {
   beforeEach(() => {
@@ -72,6 +77,21 @@ describe("reservation calendar visibility", () => {
         screen.getByRole("button", { name: "Minimizar Calendário" }),
       ).toHaveAttribute("aria-expanded", "true");
       expect(screen.getByTestId("calendar-reservations").closest("[hidden]")).toBeNull();
+    },
+  );
+
+  it.each(["admin", "operator"] as const)(
+    "opens reservations on today for the %s profile",
+    (mode) => {
+      render(
+        <Router>
+          <ReservationsPage mode={mode} />
+        </Router>,
+      );
+
+      expect(screen.getByRole("button", { name: "Hoje" }).className).toContain(
+        "bg-[hsl(var(--primary))]",
+      );
     },
   );
 
@@ -154,6 +174,101 @@ describe("Wi-Fi inventory counts", () => {
     expect(screen.getByTestId("select-wifi-status-mobile-1")).toBeDisabled();
     expect(screen.getByTestId("select-wifi-room-mobile-1")).toBeDisabled();
     expect(deleteWifiPoint).not.toHaveBeenCalled();
+  });
+
+  it("returns to the fixed Wi-Fi room list when its metric is clicked from an antenna", () => {
+    roomOptions.push("Sala 01", "Sala 02", "Sala 08", "Sala 09");
+    useCampusData.mockReturnValue({
+      wifiPoints: [
+        {
+          id: "fixed-1",
+          name: "Ponto da Sala 01",
+          point: "AP-01",
+          type: "Ponto fixo",
+          location: "Sala 01",
+          assignedRoom: "Sala 01",
+          status: "Disponível",
+        },
+        {
+          id: "fixed-2",
+          name: "Ponto da Sala 02",
+          point: "AP-02",
+          type: "Ponto fixo",
+          location: "Sala 02",
+          assignedRoom: "Sala 02",
+          status: "Disponível",
+        },
+        {
+          id: "mobile-1",
+          name: "Antena volante",
+          point: "AV-01",
+          type: "Antena volante",
+          location: "Armário de conectividade",
+          assignedRoom: "Sala 08",
+          status: "Em uso",
+        },
+      ],
+      wifiRooms: [
+        { room: "Sala 01", hasWifi: true },
+        { room: "Sala 02", hasWifi: true },
+        { room: "Sala 08", hasWifi: false },
+        { room: "Sala 09", hasWifi: false },
+      ],
+      toggleRoomWifi: vi.fn(),
+      updateWifiPointStatus: vi.fn(),
+      updateWifiPoint: vi.fn(),
+      addWifiPoint: vi.fn(),
+      deleteWifiPoint: vi.fn(),
+      assignMobileAntenna: vi.fn(),
+    });
+
+    render(<WifiPage />);
+    fireEvent.click(screen.getByTestId("row-wifi-mobile-1"));
+
+    expect(screen.getByTestId("select-wifi-room-mobile-1")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Abrir Pontos fixos" }));
+
+    expect(screen.queryByTestId("select-wifi-room-mobile-1")).not.toBeInTheDocument();
+    expect(screen.getByTestId("tab-wifi-rooms-fixed")).toBeInTheDocument();
+    expect(screen.getByText("Sala 01")).toBeInTheDocument();
+    expect(screen.getByText("Sala 02")).toBeInTheDocument();
+  });
+
+  it("keeps the current antenna room visible and allows assigning another uncovered room", () => {
+    roomOptions.push("Sala 01", "Sala 08", "Sala 09");
+    const assignMobileAntenna = vi.fn();
+    useCampusData.mockReturnValue({
+      wifiPoints: [{
+        id: "mobile-1",
+        name: "Antena volante",
+        point: "AV-01",
+        type: "Antena volante",
+        location: "Armário de conectividade",
+        assignedRoom: "Sala 01",
+        status: "Em uso",
+      }],
+      wifiRooms: [
+        { room: "Sala 01", hasWifi: true },
+        { room: "Sala 08", hasWifi: false },
+        { room: "Sala 09", hasWifi: false },
+      ],
+      toggleRoomWifi: vi.fn(),
+      updateWifiPointStatus: vi.fn(),
+      updateWifiPoint: vi.fn(),
+      addWifiPoint: vi.fn(),
+      deleteWifiPoint: vi.fn(),
+      assignMobileAntenna,
+    });
+
+    render(<WifiPage />);
+    fireEvent.click(screen.getByTestId("row-wifi-mobile-1"));
+    const roomSelect = screen.getByTestId("select-wifi-room-mobile-1");
+
+    expect(roomSelect).toHaveValue("Sala 01");
+    expect(screen.getByRole("option", { name: "Sala 09" })).toBeInTheDocument();
+    fireEvent.change(roomSelect, { target: { value: "Sala 09" } });
+
+    expect(assignMobileAntenna).toHaveBeenCalledWith("mobile-1", "Sala 09");
   });
 
   it("does not expose antenna deletion to read-only viewers without permission", () => {

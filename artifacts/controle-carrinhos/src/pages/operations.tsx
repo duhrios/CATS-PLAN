@@ -60,6 +60,7 @@ import {
   isWeekdayISO,
   canCancelReservation,
   defaultCampusSettings,
+  findWifiRoom,
   getCartScheduleForDate,
   isSameDayReservationAllowed,
   reservationSameDayWindowLabel,
@@ -688,9 +689,7 @@ export function ReservationModal({
     ? ""
     : roomForClass(form.className, form.period, form.segment);
   const roomClasses = classesForRoom(form.room, form.period, form.segment);
-  const selectedRoomWifi = wifiRooms.find(
-    (item) => item.room.toLowerCase() === form.room.toLowerCase(),
-  );
+  const selectedRoomWifi = findWifiRoom(wifiRooms, form.room);
   const mobileWifiPoints = wifiPoints.filter((point) => point.type === "Antena volante");
   const isSameDayClassBooking =
     mode === "user" && form.kind === "Aula" && form.date === todayISO();
@@ -709,6 +708,8 @@ export function ReservationModal({
   );
   const freezeHours = campusSettings.reservationFreezeHours ??
     defaultCampusSettings.reservationFreezeHours;
+  const freezeEnabled = campusSettings.reservationFreezeEnabled ??
+    defaultCampusSettings.reservationFreezeEnabled;
   const changeWindowBlocked =
     mode === "user" &&
     reservation !== undefined &&
@@ -1160,7 +1161,9 @@ export function ReservationModal({
                 ? "Agendamentos só podem ser feitos de segunda a sexta-feira."
                 : isReserve
                   ? "Chromebooks de reserva podem ser solicitados em qualquer horário."
-                  : `Cancelamentos e alterações de horário ficam bloqueados nas últimas ${freezeHours} hora(s) antes da aula.`}
+                  : freezeEnabled
+                    ? `Cancelamentos e alterações de horário ficam bloqueados nas últimas ${freezeHours} hora(s) antes da aula.`
+                    : "Cancelamentos e alterações de aulas futuras estão liberados até o início da aula."}
           </div>
         )}
         {!isReserve && (
@@ -1240,6 +1243,10 @@ export function ReservationsPage({
     movementSettings,
     campusSettings,
   } = useCampusData();
+  const freezeHours = campusSettings.reservationFreezeHours ??
+    defaultCampusSettings.reservationFreezeHours;
+  const freezeEnabled = campusSettings.reservationFreezeEnabled ??
+    defaultCampusSettings.reservationFreezeEnabled;
   const recommendCart = (data: Omit<Reservation, "id" | "status">) => {
     if (data.kind !== "Aula" || data.cart === "Reservas") return data.cart;
     const floor = floorForRoom(data.room);
@@ -1276,7 +1283,9 @@ export function ReservationsPage({
     })[0] ?? data.cart;
   };
   const [query, setQuery] = useState("");
-  const [dateFilter, setDateFilter] = useState("Todos");
+  const [dateFilter, setDateFilter] = useState(() =>
+    mode === "user" ? "Todos" : "Hoje",
+  );
   const [conflictOnly, setConflictOnly] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -1298,6 +1307,7 @@ export function ReservationsPage({
       const requestedDate = params.get("data");
       if (requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
         setCalendarDate(requestedDate);
+        setDateFilter("Calendário");
       }
       setModal({ open: true, reservation: undefined });
       if (location.startsWith("/usuario/reservas")) {
@@ -1785,7 +1795,9 @@ export function ReservationsPage({
                                         <span className="self-center text-xs text-[hsl(var(--muted-foreground))]">
                                           {sameDayReservation
                                             ? sameDayRestriction
-                                            : `Cancelamento/alteração bloqueado nas últimas ${campusSettings.reservationFreezeHours ?? defaultCampusSettings.reservationFreezeHours} hora(s) antes da aula. Procure o TI.`}
+                                            : freezeEnabled
+                                              ? `Cancelamento/alteração bloqueado nas últimas ${freezeHours} hora(s) antes da aula. Procure o TI.`
+                                              : "Cancelamento/alteração bloqueado. Procure o TI."}
                                         </span>
                                       )}
                                     </div>
@@ -2905,7 +2917,7 @@ export function WifiPage({ readOnly = false }: { readOnly?: boolean }) {
   const [antennaError, setAntennaError] = useState("");
   const activePoint = wifiPoints.find((point) => point.id === selected);
   const allWifiRooms = roomOptions.map(
-    (room) => wifiRooms.find((item) => item.room === room) ?? { room, hasWifi: true },
+    (room) => findWifiRoom(wifiRooms, room) ?? { room, hasWifi: true },
   );
   const fixedPoints = wifiPoints.filter((point) => point.type === "Ponto fixo");
   const mobilePoints = wifiPoints.filter(
@@ -2914,6 +2926,12 @@ export function WifiPage({ readOnly = false }: { readOnly?: boolean }) {
   const filtered = mobilePoints;
   const roomsWithoutWifi = allWifiRooms.filter((room) => !room.hasWifi);
   const roomsWithWifi = allWifiRooms.filter((room) => room.hasWifi);
+  const mobileRoomOptions = activePoint?.assignedRoom
+    ? [...new Set([
+        ...roomsWithoutWifi.map((room) => room.room),
+        activePoint.assignedRoom,
+      ])]
+    : roomsWithoutWifi.map((room) => room.room);
   const visibleRoomList = (roomTab === "fixed" ? roomsWithWifi : roomsWithoutWifi)
     .filter((room) => room.room.toLowerCase().includes(roomSearch.trim().toLowerCase()));
   return (
@@ -2946,7 +2964,11 @@ export function WifiPage({ readOnly = false }: { readOnly?: boolean }) {
           detail="Pontos de acesso Wi-Fi cadastrados"
           icon={Network}
           href="#wifi-rooms"
-          onClick={() => setRoomTab("fixed")}
+          onClick={() => {
+            setSelected(null);
+            setRoomSearch("");
+            setRoomTab("fixed");
+          }}
         />
         <Metric
           label="Salas sem Wi‑Fi fixo"
@@ -2955,7 +2977,11 @@ export function WifiPage({ readOnly = false }: { readOnly?: boolean }) {
           icon={WifiOff}
           tone={roomsWithoutWifi.length ? "gold" : "green"}
           href="#wifi-rooms-without-coverage"
-          onClick={() => setRoomTab("mobile")}
+          onClick={() => {
+            setSelected(null);
+            setRoomSearch("");
+            setRoomTab("mobile");
+          }}
         />
         <Metric
           label="Antenas disponíveis"
@@ -3114,9 +3140,9 @@ export function WifiPage({ readOnly = false }: { readOnly?: boolean }) {
                     data-testid={`select-wifi-room-${activePoint.id}`}
                   >
                     <option value="">Nenhuma sala</option>
-                    {roomsWithoutWifi.map((room) => (
-                      <option key={room.room} value={room.room}>
-                        {room.room}
+                    {mobileRoomOptions.map((room) => (
+                      <option key={room} value={room}>
+                        {room}
                       </option>
                     ))}
                   </select>

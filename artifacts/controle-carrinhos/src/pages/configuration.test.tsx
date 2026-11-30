@@ -31,6 +31,7 @@ vi.mock("@/lib/campus-data", async (importOriginal) => ({
       reservationLimit: 10,
       sameDayBookingEnabled: false,
       sameDayBookingWindows: [{ start: "12:00", end: "13:00" }],
+      reservationFreezeEnabled: true,
       reservationFreezeHours: 24,
       sessionDurationHours: 12,
       reserveUnits: [],
@@ -148,6 +149,21 @@ describe("configuration data maintenance", () => {
     }));
   });
 
+  it("lets administrators disable the cancellation freeze", async () => {
+    render(<ConfigurationPage />);
+    await waitFor(() =>
+      expect(screen.getByTestId("toggle-teacher-spreadsheet")).toBeChecked(),
+    );
+
+    expect(screen.getByTestId("toggle-reservation-freeze")).toBeChecked();
+    expect(screen.getByTestId("input-reservation-freeze-hours")).toBeEnabled();
+    fireEvent.click(screen.getByTestId("toggle-reservation-freeze"));
+    expect(updateCampusSettings).toHaveBeenCalledWith(expect.objectContaining({
+      reservationFreezeEnabled: false,
+      reservationFreezeHours: 24,
+    }));
+  });
+
   it("lets administrators configure the login duration", async () => {
     render(<ConfigurationPage />);
     await waitFor(() =>
@@ -161,6 +177,49 @@ describe("configuration data maintenance", () => {
     expect(updateCampusSettings).toHaveBeenCalledWith(expect.objectContaining({
       sessionDurationHours: 8,
     }));
+  });
+
+  it("groups agenda settings and places device preferences below the two main sections", async () => {
+    render(<ConfigurationPage />);
+    await waitFor(() =>
+      expect(screen.getByTestId("toggle-teacher-spreadsheet")).toBeChecked(),
+    );
+
+    const operationalSection = screen
+      .getByRole("button", { name: "Minimizar Configurações operacionais" })
+      .closest("section");
+    const agendaSection = screen
+      .getByRole("button", { name: "Minimizar Agenda/Chromebooks" })
+      .closest("section");
+    const preferencesSection = screen
+      .getByRole("button", { name: "Minimizar Lembretes de movimentação" })
+      .closest("section");
+
+    expect(operationalSection).toContainElement(
+      screen.getByRole("button", { name: "Maximizar Duração do login" }),
+    );
+    expect(agendaSection).toContainElement(
+      screen.getByRole("button", { name: "Maximizar Agendamentos dos carrinhos" }),
+    );
+    expect(agendaSection).toContainElement(
+      screen.getByRole("button", { name: "Maximizar Movimentação dos carrinhos" }),
+    );
+    expect(agendaSection).toContainElement(
+      screen.getByRole("button", { name: "Maximizar Acesso do professor à planilha" }),
+    );
+    expect(agendaSection).toContainElement(
+      screen.getByRole("button", {
+        name: "Maximizar Congelamento e agendamento no mesmo dia",
+      }),
+    );
+    expect(
+      operationalSection!.compareDocumentPosition(agendaSection!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      agendaSection!.compareDocumentPosition(preferencesSection!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("lays out configuration sections compactly without stretching collapsed cards", async () => {
