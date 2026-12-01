@@ -84,6 +84,7 @@ import {
   sortTeacherAccounts,
   type TeacherAccessAccount,
 } from "@/lib/teacher-accounts";
+import { getAuthenticatedSession } from "@/lib/auth-session";
 
 const isoToDate = (value: string) => new Date(`${value}T12:00:00`);
 const dateToISO = (value: Date) => {
@@ -209,12 +210,21 @@ export function OverviewPage() {
   const storedOperatorName = typeof window !== "undefined"
     ? window.localStorage.getItem("controle-carrinhos-operator-name")
     : null;
-  const userName =
+  const authenticatedSession = getAuthenticatedSession();
+  const configuredAdminName = campusSettings.coordinatorName?.trim();
+  const storedAdminDisplayName =
     adminAccounts.find((account) => account.name === storedAdminName)?.name ??
+    storedAdminName;
+  const storedOperatorDisplayName =
     operatorAccounts.find((account) => account.name === storedOperatorName)?.name ??
-    storedAdminName ??
-    storedOperatorName ??
-    "Administrador";
+    storedOperatorName;
+  const userName = authenticatedSession?.role === "operator"
+    ? authenticatedSession.name || storedOperatorDisplayName || "TI"
+    : configuredAdminName ||
+      (authenticatedSession?.role === "admin" ? authenticatedSession.name : null) ||
+      storedAdminDisplayName ||
+      storedOperatorDisplayName ||
+      "Administrador";
   const [refreshing, setRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState("06:55");
   const [loading, setLoading] = useState(false);

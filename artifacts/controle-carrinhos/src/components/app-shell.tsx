@@ -82,6 +82,8 @@ export function AppShell({
   } = useCampusData();
   const sharedDataSyncError = reservationsSyncError ?? operationalStateSyncError;
   const authenticatedSession = getAuthenticatedSession();
+  const administratorName =
+    campusSettings.coordinatorName?.trim() || authenticatedSession?.name || "Administrador";
   const [collapsed, setCollapsed] = useState(
     () =>
       window.localStorage.getItem("controle-carrinhos-sidebar-collapsed") ===
@@ -414,19 +416,21 @@ export function AppShell({
             <div className="hidden text-right sm:block">
               <p className="text-xs font-semibold">
                 {operatorMode
-                  ? authenticatedSession?.name ?? "TI"
+                  ? authenticatedSession?.role === "admin"
+                    ? administratorName
+                    : authenticatedSession?.name ?? "TI"
                   : userMode
                     ? teacher.name
-                    : authenticatedSession?.name ?? "Administrador"}
+                    : administratorName}
               </p>
               <p className="text-[11px] text-[hsl(var(--muted-foreground))]">
                 {operatorMode
                   ? authenticatedSession?.role === "admin"
-                    ? "Administrador · Área do TI"
+                    ? "ADM · Área do TI"
                     : "Área do TI"
                   : userMode
                     ? "Área do usuário"
-                    : "Administrador"}
+                    : "ADM"}
               </p>
             </div>
             <div

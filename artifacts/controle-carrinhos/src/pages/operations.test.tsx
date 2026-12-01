@@ -172,7 +172,7 @@ describe("daily overview movement status", () => {
         autoCompleted: false,
         requestCount: 0,
       }],
-      campusSettings: {},
+      campusSettings: { coordinatorName: "Thiago" },
     });
 
     render(
@@ -181,6 +181,7 @@ describe("daily overview movement status", () => {
       </Router>,
     );
 
+    expect(screen.getByText("Bom dia, Thiago.")).toBeInTheDocument();
     expect(screen.getByTestId("row-timeline-0000")).toHaveTextContent("Concluído");
     expect(screen.getByTestId("metric-reservas-hoje")).toHaveTextContent("0 pendentes");
     expect(screen.getByTestId("metric-chromebooks-prontos")).toHaveTextContent("30 / 30");

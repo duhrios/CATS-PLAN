@@ -179,6 +179,30 @@ describe("configuration data maintenance", () => {
     }));
   });
 
+  it("labels the institutional values as unit and school name", async () => {
+    render(<ConfigurationPage />);
+    await waitFor(() =>
+      expect(screen.getByTestId("toggle-teacher-spreadsheet")).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", {
+      name: "Maximizar Identidade do colégio",
+    }));
+
+    fireEvent.change(screen.getByLabelText("Unidade"), {
+      target: { value: "Taboão da Serra" },
+    });
+    expect(updateCampusSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+      campusName: "Taboão da Serra",
+    }));
+
+    fireEvent.change(screen.getByLabelText("Nome do colégio"), {
+      target: { value: "Colégio Adventista" },
+    });
+    expect(updateCampusSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+      agendaLabel: "Colégio Adventista",
+    }));
+  });
+
   it("groups agenda settings and places device preferences below the two main sections", async () => {
     render(<ConfigurationPage />);
     await waitFor(() =>

@@ -577,13 +577,13 @@ export function ConfigurationPage() {
         </SectionCard>
         <SectionCard title="Identidade do colégio" eyebrow="Dados institucionais">
           <div className="grid max-w-2xl gap-3 p-4 sm:grid-cols-2 sm:p-5">
-            <Field label="Nome do colégio">
+            <Field label="Unidade">
               <input value={campusSettings.campusName} onChange={(event) => updateCampusSettings({ ...campusSettings, campusName: event.target.value })} className={`${inputClass} h-9`} />
             </Field>
             <Field label="Nome do administrador">
               <input value={campusSettings.coordinatorName} onChange={(event) => updateCampusSettings({ ...campusSettings, coordinatorName: event.target.value })} className={`${inputClass} h-9`} placeholder="Nome da pessoa responsável" />
             </Field>
-            <Field label="Nome da seção">
+            <Field label="Nome do colégio">
               <input value={campusSettings.agendaLabel} onChange={(event) => updateCampusSettings({ ...campusSettings, agendaLabel: event.target.value })} className={`${inputClass} h-9`} />
             </Field>
           </div>

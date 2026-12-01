@@ -25,7 +25,11 @@ vi.mock("wouter", () => ({
 vi.mock("@/lib/campus-data", () => ({
   useCampusData: () => ({
     teacher: { name: "Professora" },
-    campusSettings: { agendaLabel: "Agenda", campusName: "Campus" },
+    campusSettings: {
+      agendaLabel: "Agenda",
+      campusName: "Campus",
+      coordinatorName: "Thiago",
+    },
     reservationsSyncError: "",
     operationalStateSyncError: "",
   }),
@@ -59,10 +63,26 @@ describe("app shell role navigation", () => {
     expect(screen.getByRole("link", { name: /Usuários/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Histórico/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Área do TI/ })).toBeInTheDocument();
-    expect(screen.getByText("Eduardo")).toBeInTheDocument();
+    expect(screen.getByText("Thiago")).toBeInTheDocument();
+    expect(screen.getByText("ADM · Área do TI")).toHaveClass(
+      "text-[11px]",
+      "text-[hsl(var(--muted-foreground))]",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Voltar à administração" }));
     expect(setLocation).toHaveBeenCalledWith("/admin");
+  });
+
+  it("shows the configured administrator name and a muted ADM subtitle", () => {
+    authSession.current = { role: "admin", name: "Eduardo" };
+
+    render(<AppShell><main>Administração</main></AppShell>);
+
+    expect(screen.getByText("Thiago")).toBeInTheDocument();
+    expect(screen.getByText("ADM")).toHaveClass(
+      "text-[11px]",
+      "text-[hsl(var(--muted-foreground))]",
+    );
   });
 
   it("keeps TI accounts in the TI navigation without an administration switch", () => {
