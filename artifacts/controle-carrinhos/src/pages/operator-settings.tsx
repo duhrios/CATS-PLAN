@@ -8,6 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import {
   Button,
@@ -380,7 +381,8 @@ export function OperatorSettingsPage({
           </p>
         </div>
       </SectionCard>
-      {embedded && isTestingScreen && (
+      {embedded && isTestingScreen && typeof document !== "undefined" &&
+        createPortal(
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
           <section
             role="alertdialog"
@@ -451,7 +453,8 @@ export function OperatorSettingsPage({
               </Button>
             </div>
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

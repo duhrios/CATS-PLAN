@@ -40,6 +40,31 @@ const movement = (
 });
 
 describe("operator movement schedule rules", () => {
+  it("treats a reservation marked completed as complete without a movement record", () => {
+    const completed = reservation({ status: "Concluída" });
+    const dueAt = new Date("2026-09-28T15:00:00").getTime();
+
+    expect(
+      getDueAutoCompletedMovementReservations(
+        [completed],
+        [],
+        dueAt,
+        true,
+        10,
+      ),
+    ).toEqual([]);
+    expect(
+      getDueMovementNotifications(
+        [completed],
+        [],
+        14 * 60,
+        false,
+        10,
+        [],
+      ),
+    ).toEqual([]);
+  });
+
   it("automatically completes unhandled movements after the configured interval", () => {
     const current = reservation({ id: 21, start: "14:00" });
     const dueAt = new Date("2026-09-28T14:10:00").getTime();

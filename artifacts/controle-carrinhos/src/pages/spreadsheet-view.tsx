@@ -66,6 +66,7 @@ import {
   type CompleteViewColumnKey,
 } from "@/lib/spreadsheet-view";
 import { nextBookableWeekday } from "@/lib/cart-availability";
+import { isReservationCompleted } from "@/lib/movement-schedule";
 import { loadTeacherProfile } from "@/lib/teacher-profile";
 import { loadTeacherSpreadsheetReservations } from "@/lib/teacher-spreadsheet";
 
@@ -1349,7 +1350,8 @@ function QuickAccess({
                     return (
                       <section
                         key={cartName}
-                        className="min-w-0 overflow-hidden border border-[#9daabd] bg-white"
+                        className="flex h-[720px] min-h-[720px] min-w-0 flex-col overflow-hidden border border-[#9daabd] bg-white"
+                        data-testid={`quick-cart-sheet-${dateKey}-${cartName}`}
                       >
                         <h2
                           onDragOver={!readOnly ? (event) => {
@@ -1366,7 +1368,7 @@ function QuickAccess({
                             void moveSelectionToCart(event, cartName);
                           } : undefined}
                           title={!readOnly ? "Solte aqui para mover a seleção para este carrinho mantendo os horários" : undefined}
-                          className={`border-b border-[#9daabd] px-2 py-1.5 text-center text-xs font-bold ${
+                          className={`h-9 shrink-0 truncate whitespace-nowrap border-b border-[#9daabd] px-2 py-1.5 text-center text-xs font-bold ${
                             cartIndex % 2 === 0
                               ? "bg-[#d8e7d3] text-[#244421]"
                               : "bg-[#dce5f2] text-[#1d3a5d]"
@@ -1374,6 +1376,10 @@ function QuickAccess({
                         >
                           {cartName}
                         </h2>
+                        <div
+                          className="min-h-0 flex-1 overflow-y-auto"
+                          data-testid={`quick-cart-schedule-content-${dateKey}-${cartName}`}
+                        >
                         {periods.map((period) => {
                           const slots = (schedule ? getCartScheduleForDate(schedule, dateKey, period) : []).map((slot) => ({
                             ...slot,
@@ -1401,7 +1407,7 @@ function QuickAccess({
                                 <span className="px-1.5 py-1">Turma · Professor</span>
                               </div>
                               {rows.length === 0 ? (
-                                <div className="grid grid-cols-[96px_minmax(0,1fr)] text-[11px] text-slate-500">
+                                <div className="grid h-16 grid-cols-[96px_minmax(0,1fr)] text-[11px] text-slate-500">
                                   <span className="border-r border-[#d5dce5] px-1 py-2">—</span>
                                   <span className="px-1.5 py-2">Sem horários</span>
                                 </div>
@@ -1450,6 +1456,10 @@ function QuickAccess({
                                 data-testid={`quick-schedule-row-${cartName}-${row.start}`}
                                 className={`grid grid-cols-[96px_minmax(0,1fr)] border-b border-[#b9c4d1] text-[11px] ${
                                   slot ? "transition-colors" : ""
+                                } ${
+                                  bookingTarget === targetKey || row.reservations.length > 1
+                                    ? "min-h-16"
+                                    : "h-16 overflow-hidden"
                                 } ${
                                   isDropTarget
                                     ? "bg-[#d9ead3] outline outline-2 -outline-offset-2 outline-[#54804c]"
@@ -1734,6 +1744,7 @@ function QuickAccess({
                             </div>
                           );
                         })}
+                        </div>
                       </section>
                     );
                   })}
@@ -1807,11 +1818,15 @@ function CompleteAccess({
   const visibleGroups = [...new Set(visibleColumnDefinitions.map(({ group }) => group))];
   const allGroups = [...new Set(completeViewColumns.map(({ group }) => group))];
   const completedCount = rows.filter(
-    (reservation) => movementById.get(reservation.id)?.status === "Concluído",
+    (reservation) =>
+      isReservationCompleted(reservation, movementById.get(reservation.id)),
   ).length;
   const pendingCount = rows.filter((reservation) => {
-    const status = movementById.get(reservation.id)?.status;
-    return !status || status === "Não movido" || status === "Não atendida";
+    const movement = movementById.get(reservation.id);
+    return !isReservationCompleted(reservation, movement) &&
+      (!movement ||
+        movement.status === "Não movido" ||
+        movement.status === "Não atendida");
   }).length;
 
   const toggleColumn = (key: CompleteViewColumnKey) => {
@@ -1859,7 +1874,16 @@ function CompleteAccess({
       case "reservedChromebooks":
         return <span className="block max-w-64 whitespace-normal">{reservation.reservedChromebooks?.join(", ") || "—"}</span>;
       case "reservationStatus": return <StatusPill status={reservation.status} />;
-      case "movementStatus": return <StatusPill status={movement?.status ?? "Não movido"} />;
+      case "movementStatus":
+        return (
+          <StatusPill
+            status={
+              isReservationCompleted(reservation, movement)
+                ? "Concluído"
+                : movement?.status ?? "Não movido"
+            }
+          />
+        );
       case "movedBy": return movement?.movedBy ?? "—";
       case "completedBy": return movement?.completedBy ?? movement?.confirmedBy ?? "—";
       case "requestCount":

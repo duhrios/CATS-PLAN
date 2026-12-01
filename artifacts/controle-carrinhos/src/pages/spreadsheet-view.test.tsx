@@ -161,6 +161,45 @@ describe("teacher spreadsheet view", () => {
     await waitFor(() => expect(scrollContainer.scrollLeft).toBe(1520));
   });
 
+  it("counts reservations marked complete as completed instead of pending movement", () => {
+    const monday = formatDateKey(getMondayOfWeek(new Date()));
+    window.localStorage.setItem("controle-carrinhos-view-mode", "complete");
+    getCampusData.mockReturnValue({
+      reservations: [{
+        id: 108,
+        teacher: "Ana Souza",
+        segment: "Fundamental 2",
+        subject: "Ciências",
+        className: "7º ano A",
+        room: "Sala 12",
+        period: "Manhã",
+        date: monday,
+        start: "08:00",
+        end: "08:45",
+        cart: "Carrinho A",
+        status: "Concluída",
+        kind: "Aula",
+        quantity: 1,
+      }],
+      movements: [],
+      carts: [{ name: "Carrinho A", unavailable: false }],
+      cartSchedules: {},
+      movementSettings: { allowCartATransitionScheduling: false },
+      replaceReservations: vi.fn(),
+    });
+
+    render(<SpreadsheetViewPage />);
+
+    expect(screen.getByRole("tab", { name: /acesso completo/i }))
+      .toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("Movimentações concluídas").parentElement)
+      .toHaveTextContent("1");
+    expect(screen.getByText("Aguardando movimentação").parentElement)
+      .toHaveTextContent("0");
+    expect(screen.getByText("Ana Souza").closest("tr"))
+      .toHaveTextContent("Concluído");
+  });
+
   it("hides past weekdays unless the teacher navigates to the previous week", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-24T12:00:00.000Z"));
@@ -1120,6 +1159,50 @@ describe("teacher spreadsheet view", () => {
     expect(lastSlot.className).toContain("border-b");
     expect(lastSlot.className).toContain("border-[#b9c4d1]");
     expect(lastSlot.className).not.toContain("last:border-b-0");
+  });
+
+  it("keeps cart sheets and booked slot rows at a fixed size", () => {
+    const today = formatDateKey(new Date());
+    const emptySchedule = { Manhã: [], Tarde: [] };
+    getCampusData.mockReturnValue({
+      reservations: [{
+        id: 109,
+        teacher: "Ana Souza",
+        segment: "Fundamental 2",
+        subject: "Ciências",
+        className: "7º ano A",
+        room: "Sala 12",
+        period: "Tarde",
+        date: today,
+        start: "16:50",
+        end: "17:35",
+        cart: "Carrinho A",
+        status: "Aguardando",
+        kind: "Aula",
+        quantity: 1,
+      }],
+      movements: [],
+      carts: ["Carrinho A", "Carrinho B", "Carrinho C"].map((name) => ({
+        name,
+        unavailable: false,
+      })),
+      cartSchedules: {
+        "Carrinho A": { ...emptySchedule, Tarde: [{ id: "late", start: "16:50", end: "17:35" }] },
+        "Carrinho B": emptySchedule,
+        "Carrinho C": emptySchedule,
+      },
+      movementSettings: { allowCartATransitionScheduling: false },
+      replaceReservations: vi.fn(),
+    });
+
+    render(<SpreadsheetViewPage />);
+
+    for (const cartName of ["Carrinho A", "Carrinho B", "Carrinho C"]) {
+      expect(screen.getByTestId(`quick-cart-sheet-${today}-${cartName}`).className)
+        .toContain("h-[720px]");
+    }
+    expect(screen.getAllByTestId("quick-schedule-row-Carrinho A-16:50")[0].className)
+      .toContain("h-16");
   });
 
   it("fills quick-access class and room in either direction without guessing ambiguous matches", async () => {

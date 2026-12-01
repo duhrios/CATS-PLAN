@@ -144,10 +144,12 @@ describe("operator custom tone settings", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Testar Tela" }));
 
-    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+    const preview = screen.getByRole("alertdialog");
+    expect(preview).toHaveTextContent(
       "Prévia de tela. Nenhuma movimentação será registrada.",
     );
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("Carrinho A");
+    expect(preview).toHaveTextContent("Carrinho A");
+    expect(preview.parentElement?.parentElement).toBe(document.body);
     expect(playOperatorAlert).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Movimentar" }));

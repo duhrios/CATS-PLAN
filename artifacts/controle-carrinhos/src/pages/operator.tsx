@@ -10,6 +10,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation } from "wouter";
 import { toast } from "sonner";
 import {
@@ -36,6 +37,7 @@ import {
   getDueRepeatedRoomClassReservations,
   getAlreadyInRoomReservationIds,
   getStaleRepeatedRoomClassMovementIds,
+  isReservationCompleted,
   repeatedLessonAutoCompleteActor,
 } from "@/lib/movement-schedule";
 import {
@@ -541,6 +543,7 @@ export function OperatorPage() {
       const movement = movements.find(
         (entry) => entry.reservationId === reservation.id,
       );
+      if (isReservationCompleted(reservation, movement)) return;
       const [hour, minute] = reservation.end.split(":").map(Number);
       if (
         currentMinutes >= hour * 60 + minute &&
@@ -569,7 +572,11 @@ export function OperatorPage() {
       const reservation = today.find(
         (item) => item.id === movement.reservationId,
       );
-      if (!reservation || !isReservationInProgress(reservation)) return;
+      if (
+        !reservation ||
+        isReservationCompleted(reservation, movement) ||
+        !isReservationInProgress(reservation)
+      ) return;
 
       alertedReservationsRef.current.delete(movement.reservationId);
       alertedReservationsRef.current.add(movement.reservationId);
@@ -601,7 +608,10 @@ export function OperatorPage() {
       const movement = movements.find(
         (entry) => entry.reservationId === reservation.id,
       );
-      return !movement || movement.status === "Não movido";
+      return (
+        !isReservationCompleted(reservation, movement) &&
+        (!movement || movement.status === "Não movido")
+      );
     });
     if (pendingQueue.length !== alarmQueueRef.current.length) {
       const currentAlarmMovement = alarm
@@ -679,10 +689,11 @@ export function OperatorPage() {
     if (view === "pending" && alreadyInRoomReservationIds.has(item.id))
       return false;
     const movement = movements.find((entry) => entry.reservationId === item.id);
-    if (view === "completed") return movement?.status === "Concluído";
+    if (view === "completed") return isReservationCompleted(item, movement);
     if (view === "notAttended") return movement?.status === "Não atendida";
     return (
-      movement?.status !== "Concluído" && movement?.status !== "Não atendida"
+      !isReservationCompleted(item, movement) &&
+      movement?.status !== "Não atendida"
     );
   });
   const handleAlarmMove = (reservation: Reservation) => {
@@ -763,7 +774,7 @@ export function OperatorPage() {
           ) : undefined
         }
       />
-      {alarm && (
+      {alarm && typeof document !== "undefined" && createPortal(
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
           <section
             role="alertdialog"
@@ -926,7 +937,8 @@ export function OperatorPage() {
               </>
             )}
           </section>
-        </div>
+        </div>,
+        document.body,
       )}
       {warning && (
         <div
@@ -999,7 +1011,9 @@ export function OperatorPage() {
                 const movement = movements.find(
                   (entry) => entry.reservationId === item.id,
                 );
-                const status = movement?.status ?? "Não movido";
+                const status = isReservationCompleted(item, movement)
+                  ? "Concluído"
+                  : movement?.status ?? "Não movido";
                 const roomNeedsAntenna = !hasFixedWifiCoverage(
                   wifiRooms,
                   item.room,

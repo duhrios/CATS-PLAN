@@ -85,6 +85,7 @@ import {
   type TeacherAccessAccount,
 } from "@/lib/teacher-accounts";
 import { getAuthenticatedSession } from "@/lib/auth-session";
+import { isReservationCompleted } from "@/lib/movement-schedule";
 
 const isoToDate = (value: string) => new Date(`${value}T12:00:00`);
 const dateToISO = (value: Date) => {
@@ -249,8 +250,10 @@ export function OverviewPage() {
           .filter((reservation) =>
             reservation.date === today &&
             reservation.cart === cart.name &&
-            reservation.status !== "Concluída" &&
-            movementByReservationId.get(reservation.id)?.status !== "Concluído" &&
+            !isReservationCompleted(
+              reservation,
+              movementByReservationId.get(reservation.id),
+            ) &&
             reservation.start <= time &&
             time < reservation.end,
           )
@@ -275,6 +278,13 @@ export function OverviewPage() {
       .sort((a, b) => a.start.localeCompare(b.start)),
     [reservations],
   );
+  const completedTodayCount = todayReservations.filter((reservation) =>
+    isReservationCompleted(
+      reservation,
+      movementByReservationId.get(reservation.id),
+    ),
+  ).length;
+  const pendingTodayCount = todayReservations.length - completedTodayCount;
   const nextOverviewConflict = overviewConflicts[0];
   const refresh = () => {
     setRefreshing(true);
@@ -358,10 +368,11 @@ export function OverviewPage() {
         <Metric
           label="Reservas hoje"
           value={String(todayReservations.length)}
-          detail={`${todayReservations.filter((reservation) =>
-            reservation.status !== "Concluída" &&
-            movementByReservationId.get(reservation.id)?.status !== "Concluído",
-          ).length} pendentes`}
+          detail={`${completedTodayCount} ${
+            completedTodayCount === 1 ? "concluída" : "concluídas"
+          } · ${pendingTodayCount} ${
+            pendingTodayCount === 1 ? "pendente" : "pendentes"
+          }`}
           icon={CalendarDays}
           tone="teal"
           href="/reservas?hoje=1"
@@ -413,6 +424,10 @@ export function OverviewPage() {
               const hasConflict = overviewConflicts.some(
                 (conflict) => conflict.reservation.id === reservation.id,
               );
+              const movement = movementByReservationId.get(reservation.id);
+              const movementStatus = isReservationCompleted(reservation, movement)
+                ? "Concluído"
+                : movement?.status ?? reservation.status;
               return (
               <Link
                 key={reservation.id}
@@ -447,8 +462,7 @@ export function OverviewPage() {
                   <p className="mt-0.5 text-[11px] text-[hsl(var(--muted-foreground))]">
                     {hasConflict
                       ? "Conflito"
-                      : movementByReservationId.get(reservation.id)?.status ??
-                        reservation.status}
+                      : movementStatus}
                   </p>
                 </div>
                 <ChevronRight
@@ -1724,6 +1738,12 @@ export function ReservationsPage({
                               : reservationSameDayWindowLabel(campusSettings.sameDayBookingWindows ?? [])
                                 ? `No mesmo dia, somente horários entre ${reservationSameDayWindowLabel(campusSettings.sameDayBookingWindows ?? [])} estão liberados.`
                                 : "Não há horários liberados para alteração no mesmo dia.";
+                            const movement = movements.find(
+                              (entry) => entry.reservationId === item.id,
+                            );
+                            const movementStatus = isReservationCompleted(item, movement)
+                              ? "Concluído"
+                              : movement?.status ?? "Não movido";
                             return (
                             <Fragment key={item.id}>
                             <tr
@@ -1750,7 +1770,7 @@ export function ReservationsPage({
                                   status={
                                     conflictIds.has(item.id)
                                       ? "Conflito: carrinho ocupado"
-                                      : movements.find((entry) => entry.reservationId === item.id)?.status ?? "Não movido"
+                                      : movementStatus
                                   }
                                 />
                               </td>
@@ -1764,14 +1784,14 @@ export function ReservationsPage({
                                     <Button
                                       size="sm"
                                       variant={movements.find((entry) => entry.reservationId === item.id)?.status === "Movendo" ? "primary" : "secondary"}
-                                      disabled={!isReservationInProgress(item) || ["Concluído", "Não atendida"].includes(movements.find((entry) => entry.reservationId === item.id)?.status ?? "")}
+                                      disabled={!isReservationInProgress(item) || isReservationCompleted(item, movement) || movement?.status === "Não atendida"}
                                       onClick={() => updateMovementStatus(item.id, "Movendo")}
                                     >
                                       Movendo
                                     </Button>
                                     <Button
                                       size="sm"
-                                      disabled={!isReservationInProgress(item) || movements.find((entry) => entry.reservationId === item.id)?.status === "Concluído"}
+                                      disabled={!isReservationInProgress(item) || isReservationCompleted(item, movement)}
                                       onClick={() => updateMovementStatus(item.id, "Concluído")}
                                     >
                                       <Check size={14} /> Concluir
@@ -1799,14 +1819,14 @@ export function ReservationsPage({
                                     <div>
                                       <p className="text-xs font-bold uppercase tracking-[.1em] text-[hsl(var(--primary))]">Status da entrega</p>
                                       <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">Confirme o recebimento do carrinho ou avise a operação.</p>
-                                      {movements.find((entry) => entry.reservationId === item.id)?.notReceived && (
+                                      {movement?.notReceived && (
                                         <p className="mt-2 text-xs font-semibold text-[hsl(var(--destructive))]">Carrinho não movimentado: a operação foi avisada.</p>
                                       )}
                                     </div>
                                     <div className="flex flex-wrap gap-2" onClick={(event) => event.stopPropagation()}>
-                                      <Button size="sm" disabled={!isReservationInProgress(item) || movements.find((entry) => entry.reservationId === item.id)?.status === "Concluído"} onClick={() => updateMovementStatus(item.id, "Concluído")}><Check size={14} /> Concluir</Button>
-                                      <Button size="sm" variant="secondary" disabled={!isReservationInProgress(item) || (movements.find((entry) => entry.reservationId === item.id)?.status === "Concluído" && !movements.find((entry) => entry.reservationId === item.id)?.autoCompleted)} onClick={() => reportNotReceived(item.id)}>Não Recebi</Button>
-                                      <Button size="sm" variant="secondary" disabled={!isReservationInProgress(item) || !movements.find((entry) => entry.reservationId === item.id)?.notReceived} onClick={() => requestMovementAgain(item.id)}>Pedir novamente</Button>
+                                      <Button size="sm" disabled={!isReservationInProgress(item) || isReservationCompleted(item, movement)} onClick={() => updateMovementStatus(item.id, "Concluído")}><Check size={14} /> Concluir</Button>
+                                      <Button size="sm" variant="secondary" disabled={!isReservationInProgress(item) || (isReservationCompleted(item, movement) && !movement?.autoCompleted)} onClick={() => reportNotReceived(item.id)}>Não Recebi</Button>
+                                      <Button size="sm" variant="secondary" disabled={!isReservationInProgress(item) || isReservationCompleted(item, movement) || !movement?.notReceived} onClick={() => requestMovementAgain(item.id)}>Pedir novamente</Button>
                                       <div className="basis-full pt-8">
                                         <Button
                                           size="sm"

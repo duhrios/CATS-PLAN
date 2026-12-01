@@ -27,6 +27,7 @@ vi.mock("@/lib/room-directory", () => ({
   useRoomDirectory: () => ({
     classEntries: [],
     roomOptions,
+    floorForRoom: () => "1º piso",
     roomForClass: (className: string) => className ? "Sala 22" : "",
     classesForRoom: () => [],
     roomOptionsForSegment: () => ["Sala 22"],
@@ -132,10 +133,57 @@ describe("reservation calendar visibility", () => {
     expect(screen.queryByTestId("form-reservation")).not.toBeInTheDocument();
     expect(screen.queryByTestId("button-new-reservation")).not.toBeInTheDocument();
   });
+
+  it("shows a completed reservation status when no movement record exists", () => {
+    useCampusData.mockReturnValue({
+      reservations: [{
+        id: 18,
+        teacher: "Ana Souza",
+        segment: "Fundamental 2",
+        subject: "Ciências",
+        className: "8º TA",
+        room: "Sala 46",
+        period: "Tarde",
+        date: todayISO(),
+        start: "10:00",
+        end: "10:45",
+        cart: "Carrinho B",
+        status: "Concluída",
+        kind: "Aula",
+        quantity: 1,
+      }],
+      replaceReservations: vi.fn(),
+      saveReservation: vi.fn(),
+      teacher: { name: "Ana Souza", segment: "Fundamental 2", subject: "Ciências" },
+      reserveAvailable: 4,
+      teacherReserved: 0,
+      movements: [],
+      updateMovementStatus: vi.fn(),
+      reportNotReceived: vi.fn(),
+      requestMovementAgain: vi.fn(),
+      deleteReservation: vi.fn(),
+      carts: [],
+      movementSettings: { allowCartATransitionScheduling: false },
+      campusSettings: { reservationsEnabled: true, reservationLimit: 10 },
+    });
+
+    render(
+      <Router>
+        <ReservationsPage mode="admin" />
+      </Router>,
+    );
+
+    expect(screen.getByTestId("row-reservation-18")).toHaveTextContent(
+      "Concluído",
+    );
+    expect(screen.getByTestId("row-reservation-18")).not.toHaveTextContent(
+      "Não movido",
+    );
+  });
 });
 
 describe("daily overview movement status", () => {
-  it("shows completed movements as complete and releases their cart capacity", () => {
+  it("shows completed reservations as complete and releases their cart capacity", () => {
     useCampusData.mockReturnValue({
       adminAccounts: [],
       operatorAccounts: [],
@@ -148,22 +196,40 @@ describe("daily overview movement status", () => {
         unavailableUnits: [],
         reservedUnits: [],
       }],
-      reservations: [{
-        id: 17,
-        teacher: "Ana Souza",
-        segment: "Fundamental 2",
-        subject: "Ciências",
-        className: "8º TA",
-        room: "Sala 46",
-        period: "Tarde",
-        date: todayISO(),
-        start: "00:00",
-        end: "23:59",
-        cart: "Carrinho A",
-        status: "Aguardando",
-        kind: "Aula",
-        quantity: 1,
-      }],
+      reservations: [
+        {
+          id: 17,
+          teacher: "Ana Souza",
+          segment: "Fundamental 2",
+          subject: "Ciências",
+          className: "8º TA",
+          room: "Sala 46",
+          period: "Tarde",
+          date: todayISO(),
+          start: "00:00",
+          end: "23:59",
+          cart: "Carrinho B",
+          status: "Aguardando",
+          kind: "Aula",
+          quantity: 1,
+        },
+        {
+          id: 18,
+          teacher: "Bruna Lima",
+          segment: "Fundamental 2",
+          subject: "Ciências",
+          className: "9º TA",
+          room: "Sala 47",
+          period: "Tarde",
+          date: todayISO(),
+          start: "23:00",
+          end: "23:59",
+          cart: "Carrinho A",
+          status: "Concluída",
+          kind: "Aula",
+          quantity: 1,
+        },
+      ],
       movements: [{
         reservationId: 17,
         status: "Concluído",
@@ -183,7 +249,10 @@ describe("daily overview movement status", () => {
 
     expect(screen.getByText("Bom dia, Thiago.")).toBeInTheDocument();
     expect(screen.getByTestId("row-timeline-0000")).toHaveTextContent("Concluído");
-    expect(screen.getByTestId("metric-reservas-hoje")).toHaveTextContent("0 pendentes");
+    expect(screen.getByTestId("row-timeline-2300")).toHaveTextContent("Concluído");
+    expect(screen.getByTestId("metric-reservas-hoje")).toHaveTextContent(
+      "2 concluídas · 0 pendentes",
+    );
     expect(screen.getByTestId("metric-chromebooks-prontos")).toHaveTextContent("30 / 30");
   });
 });

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextBookableWeekday } from "@/lib/cart-availability";
+import { todayISO } from "@/components/app-ui";
 import { UserOverviewPage } from "./user";
 
 const { useCampusData } = vi.hoisted(() => ({
@@ -118,5 +119,44 @@ describe("teacher dashboard cart availability", () => {
       target: { value: "2026-11-12" },
     });
     expect(screen.getByTestId("input-availability-date")).toHaveValue("2026-11-12");
+  });
+
+  it("shows a completed reservation as completed without a movement record", () => {
+    useCampusData.mockReturnValue({
+      reservations: [{
+        id: 22,
+        teacher: "Ana Souza",
+        segment: "Fundamental 1",
+        subject: "",
+        className: "2º ano A",
+        room: "Sala 01",
+        period: "Manhã",
+        date: todayISO(),
+        start: "00:00",
+        end: "23:59",
+        cart: "Carrinho A",
+        status: "Concluída",
+        kind: "Aula",
+        quantity: 1,
+      }],
+      teacher: { name: "Ana Souza", email: "", segment: "Fundamental 1", subject: "" },
+      movements: [],
+      carts: [],
+      cartSchedules: {},
+      movementSettings: { allowCartATransitionScheduling: false },
+      campusSettings: { agendaLabel: "Agenda" },
+      updateMovementStatus: vi.fn(),
+      reportNotReceived: vi.fn(),
+      requestMovementAgain: vi.fn(),
+    });
+
+    render(<UserOverviewPage />);
+
+    fireEvent.click(screen.getByRole("button", {
+      name: "Maximizar Agenda do dia",
+    }));
+    const row = screen.getByTestId("row-user-today-22");
+    expect(row).toHaveTextContent("Concluído");
+    expect(screen.getByRole("button", { name: "Concluído" })).toBeDisabled();
   });
 });

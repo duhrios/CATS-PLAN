@@ -2,6 +2,11 @@ import type { CartMovement, Reservation } from "@/lib/campus-data";
 
 export const repeatedLessonAutoCompleteActor = "Aula repetida na mesma sala/turma";
 
+export const isReservationCompleted = (
+  reservation: Pick<Reservation, "status">,
+  movement?: Pick<CartMovement, "status">,
+) => reservation.status === "Concluída" || movement?.status === "Concluído";
+
 export function getDueAutoCompletedMovementReservations(
   reservations: Reservation[],
   movements: CartMovement[],
@@ -26,6 +31,7 @@ export function getDueAutoCompletedMovementReservations(
     if (alreadyInRoom.has(reservation.id)) return false;
 
     const movement = movementByReservation.get(reservation.id);
+    if (isReservationCompleted(reservation, movement)) return false;
     if (
       movement &&
       movement.status !== "Movendo" &&
@@ -114,9 +120,12 @@ export function getDueRepeatedRoomClassReservations(
   const alreadyInRoom = getAlreadyInRoomReservationIds(reservations, movements);
   const movementByReservation = new Map(movements.map((movement) => [movement.reservationId, movement]));
   return reservations.filter((reservation) => {
+    if (isReservationCompleted(reservation, movementByReservation.get(reservation.id))) {
+      return false;
+    }
     const [hours, minutes] = reservation.start.split(":").map(Number);
     if (!alreadyInRoom.has(reservation.id) || currentMinutes < hours * 60 + minutes) return false;
-    return movementByReservation.get(reservation.id)?.status !== "Concluído";
+    return true;
   }).sort((a, b) => a.start.localeCompare(b.start) || a.id - b.id);
 }
 
@@ -134,7 +143,11 @@ export function getDueMovementNotifications(
     if (alreadyAlertedIds.includes(reservation.id) || alreadyInRoom.has(reservation.id)) return false;
 
     const movement = movementByReservation.get(reservation.id);
-    if (movement?.status === "Concluído" || movement?.status === "Não atendida" || movement?.status === "Movendo") {
+    if (
+      isReservationCompleted(reservation, movement) ||
+      movement?.status === "Não atendida" ||
+      movement?.status === "Movendo"
+    ) {
       return false;
     }
 

@@ -144,9 +144,9 @@ describe("operator movement alarm overlay", () => {
 
     render(<OperatorPage />);
 
-    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
-      "15:20–16:05",
-    );
+    const alarmDialog = await screen.findByRole("alertdialog");
+    expect(alarmDialog).toHaveTextContent("15:20–16:05");
+    expect(alarmDialog.parentElement?.parentElement).toBe(document.body);
     expect(screen.getByText("Rafael TI")).toBeInTheDocument();
     await waitFor(() => {
       expect(mocks.playOperatorAlert).toHaveBeenCalledWith(
