@@ -10,7 +10,7 @@ import { openSyncChannel, showBrowserNotification } from "@/lib/browser-notifica
 import { getAuthenticatedRole, onAuthenticatedSessionChange } from "@/lib/auth-session";
 import { useNotificationSettings } from "@/lib/notification-settings";
 import { playOperatorAlert } from "@/lib/operator-audio";
-import { readOperatorSettings } from "@/pages/operator";
+import { readOperatorSettings } from "@/lib/operator-settings";
 
 type ReservationChange = {
   type: "created" | "updated" | "deleted";

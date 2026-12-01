@@ -566,8 +566,14 @@ describe("teacher spreadsheet view", () => {
     expect(quickWeekScroll.className).toContain("overflow-x-auto");
     expect(quickWeekScroll.className).toContain("min-w-0");
     expect(quickWeekScroll).toContainElement(screen.getByTestId("quick-week-grid"));
-    expect(screen.getByTestId("quick-week-grid").className)
-      .toContain("min-w-[3800px]");
+    const quickWeekGrid = screen.getByTestId("quick-week-grid");
+    const visibleDays = quickWeekGrid.querySelectorAll('article[data-testid^="quick-day-"]').length;
+    const gridWidth = visibleDays * 760 + Math.max(0, visibleDays - 1);
+    expect(quickWeekGrid.style.width).toBe(`${gridWidth}px`);
+    expect(quickWeekGrid.style.gridTemplateColumns)
+      .toBe(`repeat(${visibleDays}, 760px)`);
+    expect(screen.getByTestId("quick-week-scroll-spacer").style.width)
+      .toBe(`${gridWidth + 2}px`);
     expect(screen.getAllByTestId("quick-day-grid")[0].className)
       .toContain("min-w-[740px]");
     expect(screen.getAllByTestId("quick-time-grid")[0].className)
@@ -604,6 +610,36 @@ describe("teacher spreadsheet view", () => {
       .toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("region", { name: "Planilha de Chromebooks de reserva" }))
       .toBeInTheDocument();
+  });
+
+  it("keeps paired scroll limits aligned and ignores subpixel feedback", () => {
+    render(<SpreadsheetViewPage />);
+
+    const topScroll = screen.getByTestId("quick-week-top-scroll-container");
+    const bottomScroll = screen.getByTestId("quick-week-scroll-container");
+    const spacer = screen.getByTestId("quick-week-scroll-spacer");
+    const grid = screen.getByTestId("quick-week-grid");
+    Object.defineProperty(topScroll, "clientWidth", {
+      configurable: true,
+      value: 1000,
+    });
+    Object.defineProperty(bottomScroll, "clientWidth", {
+      configurable: true,
+      value: 998,
+    });
+
+    const topMaxScroll = Number.parseFloat(spacer.style.width) - topScroll.clientWidth;
+    const bottomMaxScroll = Number.parseFloat(grid.style.width) - bottomScroll.clientWidth;
+    expect(topMaxScroll).toBe(bottomMaxScroll);
+
+    topScroll.scrollLeft = 100;
+    bottomScroll.scrollLeft = 100.5;
+    fireEvent.scroll(bottomScroll);
+    expect(topScroll.scrollLeft).toBe(100);
+
+    topScroll.scrollLeft = topMaxScroll;
+    fireEvent.scroll(topScroll);
+    expect(bottomScroll.scrollLeft).toBe(bottomMaxScroll);
   });
 
   it("shows teacher reserve requests and reserve Chromebooks in the dedicated tab", () => {

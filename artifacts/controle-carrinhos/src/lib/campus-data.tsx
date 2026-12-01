@@ -786,6 +786,7 @@ export type MovementSettings = {
   earlyWarningMinutes: number;
   earlyWarningEnabled: boolean;
   allowCartATransitionScheduling: boolean;
+  fullscreenReminderEnabled: boolean;
 };
 export type CampusSettings = {
   campusName: string;
@@ -894,6 +895,7 @@ export const defaultMovementSettings: MovementSettings = {
   earlyWarningMinutes: 10,
   earlyWarningEnabled: true,
   allowCartATransitionScheduling: false,
+  fullscreenReminderEnabled: true,
 };
 
 function readStorage<T>(key: string, fallback: T): T {

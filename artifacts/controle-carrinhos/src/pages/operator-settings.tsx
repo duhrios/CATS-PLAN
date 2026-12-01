@@ -19,10 +19,12 @@ import {
 } from "@/components/app-ui";
 import {
   type OperatorSettings,
-  playOperatorAlert,
   readOperatorSettings,
-} from "@/pages/operator";
-import { subscribeToOperatorAudioErrors } from "@/lib/operator-audio";
+} from "@/lib/operator-settings";
+import {
+  playOperatorAlert,
+  subscribeToOperatorAudioErrors,
+} from "@/lib/operator-audio";
 
 const operatorSettingsStorageKey = "controle-carrinhos-operator-settings";
 

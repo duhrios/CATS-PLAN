@@ -1,24 +1,47 @@
-import { useEffect, useRef, useState } from "react";
-import { todayISO } from "@/components/app-ui";
-import {
-  getAuthenticatedRole,
-  onAuthenticatedSessionChange,
-} from "@/lib/auth-session";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Button, todayISO } from "@/components/app-ui";
 import {
   movementChangeEventName,
   movementStorageKey,
+  hasFixedWifiCoverage,
   isReservationInProgress,
   syncChannelName,
   useCampusData,
   type CartMovement,
+  type Reservation,
 } from "@/lib/campus-data";
-import { getDueAutoCompletedMovementReservations } from "@/lib/movement-schedule";
+import {
+  getAlreadyInRoomReservationIds,
+  getDueAutoCompletedMovementReservations,
+  getDueMovementNotifications,
+  getDueRepeatedRoomClassReservations,
+  getStaleRepeatedRoomClassMovementIds,
+  isReservationCompleted,
+  repeatedLessonAutoCompleteActor,
+} from "@/lib/movement-schedule";
 import {
   openSyncChannel,
   showBrowserNotification,
 } from "@/lib/browser-notifications";
 import { isNewTeacherMovementRequest } from "@/lib/movement-notifications";
 import { useNotificationSettings } from "@/lib/notification-settings";
+import {
+  getAuthenticatedRole,
+  getAuthenticatedSession,
+  onAuthenticatedSessionChange,
+} from "@/lib/auth-session";
+import {
+  enableOperatorAudio,
+  playOperatorAlert,
+  subscribeToOperatorAudioErrors,
+} from "@/lib/operator-audio";
+import { readOperatorSettings } from "@/lib/operator-settings";
+import { toast } from "sonner";
+
+const timeInMinutes = (time: string) =>
+  Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 
 export function OperatorNotifications() {
   const {
@@ -26,11 +49,97 @@ export function OperatorNotifications() {
     reservations,
     movementSettings,
     updateMovementStatus,
+    markMovementNotAttended,
+    wifiRooms,
+    wifiPoints,
+    assignMobileAntenna,
   } = useCampusData();
   const { settings, loading: settingsLoading, error: settingsError } = useNotificationSettings();
   const known = useRef(new Map<number, CartMovement>());
   const [now, setNow] = useState(Date.now());
   const [role, setRole] = useState(getAuthenticatedRole);
+  const [alarmQueue, setAlarmQueue] = useState<Reservation[]>([]);
+  const [alarmIndex, setAlarmIndex] = useState(0);
+  const alarmQueueRef = useRef<Reservation[]>([]);
+  const alertedReservationsRef = useRef(new Set<number>());
+  const requestCountsRef = useRef(new Map<number, CartMovement>());
+  const alarmStopRef = useRef<(() => void) | null>(null);
+  const operatorSettings = useMemo(() => readOperatorSettings(), []);
+  const today = useMemo(
+    () =>
+      reservations
+        .filter((reservation) => reservation.date === todayISO() && reservation.kind === "Aula")
+        .sort((a, b) => a.start.localeCompare(b.start)),
+    [reservations],
+  );
+  const alreadyInRoomReservationIds = useMemo(
+    () => getAlreadyInRoomReservationIds(today, movements),
+    [today, movements],
+  );
+  const alarm = alarmQueue[alarmIndex] ?? null;
+  const isStaff = role === "admin" || role === "operator";
+  const currentMinutes = (() => {
+    const current = new Date(now);
+    return current.getHours() * 60 + current.getMinutes();
+  })();
+  const isEarlyReminder = Boolean(
+    alarm && currentMinutes < timeInMinutes(alarm.start),
+  );
+  const actor = getAuthenticatedSession()?.name ?? "TI";
+  const previousCartReservation = alarm
+    ? [...reservations]
+        .filter(
+          (entry) =>
+            entry.cart === alarm.cart &&
+            `${entry.date}${entry.start}` < `${alarm.date}${alarm.start}`,
+        )
+        .sort((a, b) =>
+          `${b.date}${b.start}`.localeCompare(`${a.date}${a.start}`),
+        )[0]
+    : null;
+
+  const stopAlarm = () => {
+    alarmStopRef.current?.();
+    alarmStopRef.current = null;
+  };
+  const acknowledgeAlarm = () => {
+    stopAlarm();
+    alarmQueueRef.current = [];
+    setAlarmQueue([]);
+    setAlarmIndex(0);
+  };
+  const removeAlarm = (reservationId: number) => {
+    const nextQueue = alarmQueueRef.current.filter(
+      (reservation) => reservation.id !== reservationId,
+    );
+    if (nextQueue.length === alarmQueueRef.current.length) return;
+    if (alarm?.id === reservationId) stopAlarm();
+    alarmQueueRef.current = nextQueue;
+    setAlarmQueue(nextQueue);
+    setAlarmIndex((currentIndex) =>
+      Math.min(currentIndex, Math.max(0, nextQueue.length - 1)),
+    );
+  };
+  const handleAlarmMove = (reservation: Reservation) => {
+    const roomNeedsAntenna = !hasFixedWifiCoverage(wifiRooms, reservation.room);
+    const mobileAntenna = wifiPoints.find(
+      (point) =>
+        point.type === "Antena volante" &&
+        (!point.assignedRoom || point.assignedRoom === reservation.room) &&
+        point.status === "Disponível",
+    );
+    if (roomNeedsAntenna && mobileAntenna)
+      assignMobileAntenna(mobileAntenna.id, reservation.room);
+    stopAlarm();
+    updateMovementStatus(
+      reservation.id,
+      "Movendo",
+      false,
+      actor,
+      currentMinutes > timeInMinutes(reservation.start),
+    );
+    removeAlarm(reservation.id);
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 5000);
@@ -43,13 +152,17 @@ export function OperatorNotifications() {
   );
 
   useEffect(() => {
-    if (role !== "admin" && role !== "operator") return;
-    const todaysReservations = reservations.filter(
-      (reservation) =>
-        reservation.date === todayISO() && reservation.kind === "Aula",
-    );
+    if (isStaff) return;
+    stopAlarm();
+    alarmQueueRef.current = [];
+    setAlarmQueue([]);
+    setAlarmIndex(0);
+  }, [isStaff]);
+
+  useEffect(() => {
+    if (!isStaff) return;
     getDueAutoCompletedMovementReservations(
-      todaysReservations,
+      today,
       movements,
       now,
       movementSettings.autoComplete,
@@ -58,13 +171,67 @@ export function OperatorNotifications() {
       updateMovementStatus(reservation.id, "Concluído", true);
     });
   }, [
+    isStaff,
     movements,
     movementSettings.alertIntervalMinutes,
     movementSettings.autoComplete,
     now,
-    reservations,
-    role,
+    today,
     updateMovementStatus,
+  ]);
+
+  useEffect(() => {
+    if (!isStaff) return;
+    getStaleRepeatedRoomClassMovementIds(today, movements).forEach(
+      (reservationId) =>
+        updateMovementStatus(
+          reservationId,
+          "Não movido",
+          false,
+          "Correção de regra de aula consecutiva",
+        ),
+    );
+  }, [isStaff, today, movements, updateMovementStatus]);
+
+  useEffect(() => {
+    if (!isStaff) return;
+    getDueRepeatedRoomClassReservations(
+      today,
+      movements,
+      currentMinutes,
+    ).forEach((reservation) =>
+      updateMovementStatus(
+        reservation.id,
+        "Concluído",
+        true,
+        repeatedLessonAutoCompleteActor,
+      ),
+    );
+  }, [isStaff, today, movements, currentMinutes, updateMovementStatus]);
+
+  useEffect(() => {
+    if (!isStaff || movementSettings.autoComplete) return;
+    today.forEach((reservation) => {
+      if (alreadyInRoomReservationIds.has(reservation.id)) return;
+      const movement = movements.find(
+        (entry) => entry.reservationId === reservation.id,
+      );
+      if (isReservationCompleted(reservation, movement)) return;
+      if (
+        currentMinutes >= timeInMinutes(reservation.end) &&
+        (!movement || movement.status === "Não movido")
+      ) {
+        markMovementNotAttended(reservation.id);
+      }
+    });
+  }, [
+    isStaff,
+    today,
+    movements,
+    movementSettings.autoComplete,
+    markMovementNotAttended,
+    alreadyInRoomReservationIds,
+    currentMinutes,
   ]);
 
   useEffect(() => {
@@ -72,6 +239,173 @@ export function OperatorNotifications() {
       known.current.set(movement.reservationId, movement),
     );
   }, []);
+
+  useEffect(() => {
+    const requestedReservations: Reservation[] = [];
+    movements.forEach((movement) => {
+      const previousMovement = requestCountsRef.current.get(
+        movement.reservationId,
+      );
+      requestCountsRef.current.set(movement.reservationId, movement);
+      if (!isNewTeacherMovementRequest(previousMovement, movement)) return;
+      const reservation = today.find(
+        (item) => item.id === movement.reservationId,
+      );
+      if (
+        !isStaff ||
+        !reservation ||
+        isReservationCompleted(reservation, movement) ||
+        !isReservationInProgress(reservation)
+      ) return;
+
+      alertedReservationsRef.current.delete(movement.reservationId);
+      alertedReservationsRef.current.add(movement.reservationId);
+      const alreadyQueued = alarmQueueRef.current.some(
+        (item) => item.id === movement.reservationId,
+      );
+      if (!alreadyQueued) requestedReservations.push(reservation);
+    });
+    if (requestedReservations.length === 0) return;
+    const shouldPlayAlert = alarmQueueRef.current.length === 0;
+    const nextQueue = [...alarmQueueRef.current, ...requestedReservations];
+    alarmQueueRef.current = nextQueue;
+    if (shouldPlayAlert) setAlarmIndex(0);
+    setAlarmQueue(nextQueue);
+  }, [isStaff, movements, today]);
+
+  useEffect(() => {
+    if (!isStaff) return;
+    const pendingQueue = alarmQueueRef.current.filter((reservation) => {
+      if (
+        reservation.date !== todayISO() ||
+        alreadyInRoomReservationIds.has(reservation.id)
+      ) return false;
+      if (currentMinutes >= timeInMinutes(reservation.end)) return false;
+      const movement = movements.find(
+        (entry) => entry.reservationId === reservation.id,
+      );
+      return (
+        !isReservationCompleted(reservation, movement) &&
+        (!movement || movement.status === "Não movido")
+      );
+    });
+    if (pendingQueue.length !== alarmQueueRef.current.length) {
+      const currentAlarmMovement = alarm
+        ? movements.find((entry) => entry.reservationId === alarm.id)
+        : undefined;
+      if (
+        !pendingQueue.some((item) => item.id === alarm?.id) &&
+        currentAlarmMovement?.status !== "Movendo"
+      ) stopAlarm();
+      alarmQueueRef.current = pendingQueue;
+      setAlarmQueue(pendingQueue);
+      setAlarmIndex((index) =>
+        pendingQueue.length === 0
+          ? 0
+          : Math.min(index, pendingQueue.length - 1),
+      );
+    }
+
+    const dueReservations = getDueMovementNotifications(
+      today,
+      movements,
+      currentMinutes,
+      movementSettings.earlyWarningEnabled,
+      movementSettings.earlyWarningMinutes,
+      [...alertedReservationsRef.current],
+    );
+    if (dueReservations.length === 0) return;
+    const currentAlarmIds = new Set(
+      alarmQueueRef.current.map((reservation) => reservation.id),
+    );
+    const newReservations = dueReservations.filter(
+      (reservation) => !currentAlarmIds.has(reservation.id),
+    );
+    if (newReservations.length === 0) return;
+    newReservations.forEach((reservation) =>
+      alertedReservationsRef.current.add(reservation.id),
+    );
+    const shouldPlayAlert = alarmQueueRef.current.length === 0;
+    const nextQueue = [...alarmQueueRef.current, ...newReservations];
+    alarmQueueRef.current = nextQueue;
+    if (shouldPlayAlert) setAlarmIndex(0);
+    setAlarmQueue(nextQueue);
+  }, [
+    isStaff,
+    now,
+    today,
+    movements,
+    movementSettings,
+    alreadyInRoomReservationIds,
+    alarm,
+    currentMinutes,
+  ]);
+
+  useEffect(() => {
+    if (
+      !alarm ||
+      !isStaff ||
+      settingsLoading ||
+      settingsError ||
+      !settings.ti["movement-audio"]
+    ) {
+      stopAlarm();
+      return;
+    }
+    if (alarmStopRef.current) return;
+    alarmStopRef.current = playOperatorAlert(
+      operatorSettings,
+      movementSettings.alertRepeat,
+    );
+  }, [
+    alarm?.id,
+    isStaff,
+    movementSettings.alertRepeat,
+    operatorSettings,
+    settings.ti["movement-audio"],
+    settingsError,
+    settingsLoading,
+    alarmQueue.length,
+  ]);
+
+  useEffect(
+    () => () => stopAlarm(),
+    [],
+  );
+
+  useEffect(
+    () =>
+      subscribeToOperatorAudioErrors((message) =>
+        toast.error(message, {
+          action: {
+            label: "Ativar som",
+            onClick: () => {
+              if (settingsLoading || settingsError || !settings.ti["movement-audio"]) return;
+              void enableOperatorAudio()
+                .then(() =>
+                  playOperatorAlert(
+                    readOperatorSettings(),
+                    movementSettings.alertRepeat,
+                  ),
+                )
+                .catch((error: unknown) => {
+                  toast.error(
+                    error instanceof Error
+                      ? error.message
+                      : "Não foi possível ativar o som.",
+                  );
+                });
+            },
+          },
+        }),
+      ),
+    [
+      movementSettings.alertRepeat,
+      settings.ti["movement-audio"],
+      settingsLoading,
+      settingsError,
+    ],
+  );
 
   useEffect(() => {
     const notify = (next: CartMovement[]) => {
@@ -95,9 +429,8 @@ export function OperatorNotifications() {
         );
         if (!reservation || !isReservationInProgress(reservation)) return;
         const body = `${reservation.teacher} pediu novamente · ${reservation.room} · ${reservation.start}-${reservation.end}`;
-        const title = "Pedido de movimentação";
         void showBrowserNotification(
-          title,
+          "Pedido de movimentação",
           body,
           "/operador",
           "operator-movement-request",
@@ -124,8 +457,7 @@ export function OperatorNotifications() {
       if (
         event.data?.type === "movements" &&
         Array.isArray(event.data.movements)
-      )
-        notify(event.data.movements);
+      ) notify(event.data.movements);
     };
     window.addEventListener(movementChangeEventName, onCustom);
     window.addEventListener("storage", onStorage);
@@ -138,5 +470,209 @@ export function OperatorNotifications() {
     };
   }, [reservations, settings.ti["movement-request"], settingsLoading, settingsError]);
 
-  return null;
+  if (
+    !alarm ||
+    !isStaff ||
+    movementSettings.fullscreenReminderEnabled === false ||
+    typeof document === "undefined"
+  ) return null;
+
+  const overlayStyle = {
+    position: "fixed" as const,
+    inset: 0,
+    width: "100vw",
+    height: "100dvh",
+    zIndex: 2147483647,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    boxSizing: "border-box" as const,
+    padding: "16px",
+    backgroundColor: "rgba(15, 23, 42, .62)",
+    backdropFilter: "blur(5px)",
+  };
+
+  return createPortal(
+    <div style={overlayStyle} data-testid="global-movement-reminder">
+      <section
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="operator-alarm-title"
+        aria-describedby="operator-alarm-description"
+        className="max-h-[min(90dvh,760px)] w-full max-w-xl overflow-y-auto rounded-[28px] border border-[#d7e4f6] bg-[linear-gradient(135deg,#eaf3ff_0%,#dfeeff_28%,#ffffff_100%)] p-5 text-slate-800 shadow-[0_28px_90px_rgba(4,20,45,0.45)] sm:p-7"
+      >
+        <div className="text-center">
+          <p className="font-data text-4xl font-semibold tracking-tight text-[#0f2340]">
+            {new Date(now).toLocaleTimeString("pt-BR", {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            })}
+          </p>
+          <h2
+            id="operator-alarm-title"
+            className="mt-2 text-2xl font-black text-[#0f2340]"
+          >
+            Alarme de movimentação
+          </h2>
+          <p
+            id="operator-alarm-description"
+            className="mt-1 text-sm text-slate-600"
+          >
+            {isEarlyReminder
+              ? "Uma movimentação está próxima do horário."
+              : "Há um carrinho aguardando para ser levado à sala."}
+          </p>
+        </div>
+        {operatorSettings.notificationMode === "classic" && !isEarlyReminder ? (
+          <div className="mt-5 space-y-3">
+            {alarmQueue.map((reservation) => {
+              const early =
+                currentMinutes < timeInMinutes(reservation.start);
+              return (
+                <div
+                  key={reservation.id}
+                  className="rounded-2xl border border-[#bfd6f6] bg-white p-4"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xl font-black text-[#102b4d]">
+                      {reservation.start}–{reservation.end}
+                    </p>
+                    <span className="rounded-full border border-[#f0b400] bg-[#ffd84d] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#684900]">
+                      {reservation.cart}
+                    </span>
+                  </div>
+                  <p className="mt-1 font-semibold text-slate-800">
+                    {reservation.className}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {reservation.room} · {reservation.teacher}
+                  </p>
+                  {early && (
+                    <p className="mt-2 text-xs leading-5 text-slate-500">
+                      A movimentação estará disponível no horário previsto.
+                      Para mover antes, acesse a Área do TI.
+                    </p>
+                  )}
+                  <div className={`mt-4 flex gap-2 ${early ? "justify-center" : ""}`}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className={`min-h-11 ${early ? "w-full max-w-[190px]" : "flex-1"}`}
+                      onClick={acknowledgeAlarm}
+                    >
+                      OK
+                    </Button>
+                    {!early && (
+                      <Button
+                        size="sm"
+                        className="min-h-11 flex-1"
+                        onClick={() => handleAlarmMove(reservation)}
+                      >
+                        Movimentar
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <>
+            <div className="mt-5 rounded-[22px] border border-[#bfd6f6] bg-white p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#8a6b1d]">
+                  Agendamento
+                </p>
+                {!isEarlyReminder && alarmQueue.length > 1 && (
+                  <span className="text-xs font-bold text-[#2f5e8f]">
+                    Movimentação {alarmIndex + 1} de {alarmQueue.length}
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <p className="text-xl font-black tracking-[-0.04em] text-[#102b4d]">
+                  {alarm.start}–{alarm.end}
+                </p>
+                <span className="rounded-full border border-[#f0b400] bg-[linear-gradient(135deg,#fff3a6_0%,#ffd84d_100%)] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#684900] shadow-[0_2px_8px_rgba(240,180,0,0.2)]">
+                  {alarm.cart}
+                </span>
+              </div>
+              <p className="mt-1 text-base font-semibold text-slate-800">
+                {alarm.className}
+              </p>
+              <p className="mt-1 text-sm font-medium text-slate-700">
+                {alarm.room} · {alarm.teacher}
+              </p>
+              {isEarlyReminder ? (
+                <p className="mt-2 text-xs leading-5 text-slate-500">
+                  A movimentação estará disponível no horário previsto. Para
+                  mover antes, acesse a Área do TI.
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-slate-500">
+                  Movimentar como <strong>{actor}</strong>
+                </p>
+              )}
+              {previousCartReservation && (
+                <p className="mt-2 rounded-lg border border-[#dfe9f9] bg-[#f3f8ff] px-2.5 py-2 text-xs font-semibold text-[#234b79]">
+                  Último uso do carrinho: {previousCartReservation.room}
+                </p>
+              )}
+            </div>
+            <div className={`mt-4 flex items-center gap-2 ${isEarlyReminder ? "justify-center" : ""}`}>
+              {!isEarlyReminder && alarmQueue.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAlarmIndex(
+                        (index) =>
+                          (index - 1 + alarmQueue.length) % alarmQueue.length,
+                      )
+                    }
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#bfd1e7] bg-white text-[#174d8d] hover:bg-[#eef6ff]"
+                    aria-label="Movimentação anterior"
+                  >
+                    <ChevronLeft size={20} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAlarmIndex((index) => (index + 1) % alarmQueue.length)}
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#bfd1e7] bg-white text-[#174d8d] hover:bg-[#eef6ff]"
+                    aria-label="Próxima movimentação"
+                  >
+                    <ChevronRight size={20} />
+                  </button>
+                </>
+              )}
+              <Button
+                size="sm"
+                variant="secondary"
+                className={`min-h-11 ${isEarlyReminder ? "w-full max-w-[190px]" : "flex-1"}`}
+                onClick={acknowledgeAlarm}
+              >
+                OK
+              </Button>
+              {!isEarlyReminder && (
+                <Button
+                  size="sm"
+                  className="min-h-11 flex-1"
+                  onClick={() => handleAlarmMove(alarm)}
+                >
+                  <Check size={14} /> Movimentar
+                </Button>
+              )}
+            </div>
+            {!isEarlyReminder && alarmQueue.length > 1 && (
+              <p className="mt-3 text-center text-[11px] text-slate-600">
+                Use as setas para alternar entre as movimentações.
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </div>,
+    document.body,
+  );
 }

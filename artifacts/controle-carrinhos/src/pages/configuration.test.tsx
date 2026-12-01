@@ -2,9 +2,15 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfigurationPage } from "./configuration";
 
-const { resetData, updateCampusSettings, verifySuperAdminCredentials } = vi.hoisted(() => ({
+const {
+  resetData,
+  updateCampusSettings,
+  updateMovementSettings,
+  verifySuperAdminCredentials,
+} = vi.hoisted(() => ({
   resetData: vi.fn(),
   updateCampusSettings: vi.fn(),
+  updateMovementSettings: vi.fn(),
   verifySuperAdminCredentials: vi.fn(),
 }));
 
@@ -21,8 +27,9 @@ vi.mock("@/lib/campus-data", async (importOriginal) => ({
       earlyWarningMinutes: 1,
       autoComplete: false,
       allowCartATransitionScheduling: false,
+      fullscreenReminderEnabled: true,
     },
-    updateMovementSettings: vi.fn(),
+    updateMovementSettings,
     campusSettings: {
       campusName: "",
       coordinatorName: "",
@@ -261,5 +268,23 @@ describe("configuration data maintenance", () => {
     expect(screen.getByRole("button", {
       name: "Maximizar Manutenção de dados",
     })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("lets administrators disable the project-wide movement reminder", async () => {
+    render(<ConfigurationPage />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("toggle-teacher-spreadsheet")).toBeChecked(),
+    );
+    fireEvent.click(screen.getByRole("button", {
+      name: "Maximizar Movimentação dos carrinhos",
+    }));
+    fireEvent.click(screen.getByLabelText(
+      "Exibir lembrete de movimentação sobre a tela em todo o projeto",
+    ));
+
+    expect(updateMovementSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ fullscreenReminderEnabled: false }),
+    );
   });
 });

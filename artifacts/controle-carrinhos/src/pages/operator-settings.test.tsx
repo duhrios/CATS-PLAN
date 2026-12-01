@@ -7,12 +7,12 @@ const { playOperatorAlert, readOperatorSettings } = vi.hoisted(() => ({
   readOperatorSettings: vi.fn(),
 }));
 
-vi.mock("@/pages/operator", () => ({
-  playOperatorAlert,
+vi.mock("@/lib/operator-settings", () => ({
   readOperatorSettings,
 }));
 
 vi.mock("@/lib/operator-audio", () => ({
+  playOperatorAlert,
   subscribeToOperatorAudioErrors: vi.fn(() => () => {}),
 }));
 

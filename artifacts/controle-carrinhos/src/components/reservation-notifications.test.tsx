@@ -45,7 +45,7 @@ vi.mock("@/lib/operator-audio", () => ({
   playOperatorAlert: mocks.playOperatorAlert,
 }));
 
-vi.mock("@/pages/operator", () => ({
+vi.mock("@/lib/operator-settings", () => ({
   readOperatorSettings: mocks.readOperatorSettings,
 }));
 

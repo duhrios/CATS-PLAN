@@ -695,10 +695,15 @@ function QuickAccess({
   const topWeekScrollRef = useRef<HTMLDivElement>(null);
   const weekScrollRef = useRef<HTMLDivElement>(null);
   const appliedFocusRequestRef = useRef<number | null>(null);
+  const weekGridWidth = dates.length * 760 + Math.max(0, dates.length - 1);
   const syncWeekScroll = (source: "top" | "bottom") => {
     const sourceElement = source === "top" ? topWeekScrollRef.current : weekScrollRef.current;
     const target = source === "top" ? weekScrollRef.current : topWeekScrollRef.current;
-    if (sourceElement && target && target.scrollLeft !== sourceElement.scrollLeft) {
+    if (
+      sourceElement &&
+      target &&
+      Math.abs(target.scrollLeft - sourceElement.scrollLeft) > 1
+    ) {
       target.scrollLeft = sourceElement.scrollLeft;
     }
   };
@@ -1297,8 +1302,9 @@ function QuickAccess({
       >
         <div
           aria-hidden="true"
-          className="h-px min-w-[3804px]"
-          style={{ minWidth: `${dates.length * 760 + 4}px` }}
+          className="h-px"
+          data-testid="quick-week-scroll-spacer"
+          style={{ width: `${weekGridWidth + 2}px` }}
         />
       </div>
       <div
@@ -1311,14 +1317,10 @@ function QuickAccess({
         tabIndex={0}
       >
         <div
-          className={`grid w-max gap-px bg-[#a9b7c8] ${
-            dates.length === 5
-              ? "min-w-[3800px] grid-cols-[repeat(5,minmax(760px,1fr))]"
-              : ""
-          }`}
+          className="grid gap-px bg-[#a9b7c8]"
           style={{
-            minWidth: `${dates.length * 760}px`,
-            gridTemplateColumns: `repeat(${dates.length}, minmax(760px, 1fr))`,
+            width: `${weekGridWidth}px`,
+            gridTemplateColumns: `repeat(${dates.length}, 760px)`,
           }}
           data-testid="quick-week-grid"
         >
