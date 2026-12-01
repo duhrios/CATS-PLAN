@@ -2,12 +2,10 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarDays,
-  Clock3,
   ChevronLeft,
   ChevronRight,
   ChevronDown,
   FileSpreadsheet,
-  Info,
   List,
   Table2,
   Eye,
@@ -321,7 +319,7 @@ type QuickBookingTarget = {
 };
 
 const quickDayColumnGap = 1;
-const quickCartColumnDefaultWidth = 214;
+const quickCartColumnDefaultWidth = 195;
 const quickCartColumnMinWidth = 150;
 const quickCartColumnMaxWidth = 480;
 const quickCartColumnGap = 6;
@@ -582,6 +580,7 @@ function QuickAccess({
   const [cartColumnWidthMessage, setCartColumnWidthMessage] = useState("");
   const [cartColumnWidthError, setCartColumnWidthError] = useState("");
   const [teacherBookingSlots, setTeacherBookingSlots] = useState<TeacherBookingSlot[]>([]);
+  const [teacherBookingPanelOpen, setTeacherBookingPanelOpen] = useState(false);
   const [teacherBookingClass, setTeacherBookingClass] = useState("");
   const [teacherBookingError, setTeacherBookingError] = useState("");
   const [teacherBookingMessage, setTeacherBookingMessage] = useState("");
@@ -1099,6 +1098,7 @@ function QuickAccess({
         completed += 1;
       }
       setTeacherBookingSlots([]);
+      setTeacherBookingPanelOpen(false);
       setTeacherBookingClass("");
       setTeacherBookingMessage(
         `${completed} ${completed === 1 ? "horário reservado" : "horários reservados"} para ${currentTeacherName}.`,
@@ -1117,6 +1117,13 @@ function QuickAccess({
     } finally {
       setTeacherBookingSaving(false);
     }
+  };
+  const cancelTeacherBookingSelection = () => {
+    if (teacherBookingSaving) return;
+    setTeacherBookingSlots([]);
+    setTeacherBookingPanelOpen(false);
+    setTeacherBookingError("");
+    setTeacherBookingMessage("");
   };
   const cancelBooking = () => {
     setBookingTarget(null);
@@ -1349,81 +1356,84 @@ function QuickAccess({
           {moveError || deleteError || moveMessage}
         </p>
       )}
-      {canTeacherBook && (teacherBookingError || teacherBookingMessage) && (
+      {canTeacherBook && teacherBookingMessage && teacherBookingSlots.length === 0 && (
         <p
-          role={teacherBookingError ? "alert" : "status"}
-          className={`mb-3 rounded-xl border px-4 py-3 text-sm ${
-            teacherBookingError
-              ? "border-red-300 bg-red-50 text-red-800"
-              : "border-emerald-300 bg-emerald-50 text-emerald-800"
-          }`}
+          role="status"
+          className="mb-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
         >
-          {teacherBookingError || teacherBookingMessage}
+          {teacherBookingMessage}
         </p>
       )}
-      {canTeacherBook && teacherBookingSlots.length > 0 && (
-        roomsSyncError ? (
-          <p
-            className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-            role="alert"
-            data-testid="teacher-booking-rooms-error"
-          >
-            Não foi possível confirmar o cadastro de salas com o servidor. Atualize a planilha ou contate o TI. {roomsSyncError}
-          </p>
-        ) : null
-      )}
-      {canTeacherBook && teacherBookingSlots.length > 0 && (
-        <section
-          aria-label="Reservar horários selecionados"
-          className="mb-4 overflow-hidden rounded-2xl border border-[#cbd8e6] bg-white shadow-sm"
-          data-testid="teacher-booking-panel"
+      {canTeacherBook && teacherBookingPanelOpen && teacherBookingSlots.length > 0 && createPortal(
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !teacherBookingSaving) {
+              setTeacherBookingPanelOpen(false);
+            }
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !teacherBookingSaving) {
+              event.preventDefault();
+              setTeacherBookingPanelOpen(false);
+            }
+          }}
         >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5ebf2] bg-gradient-to-r from-[#f3f7fc] to-white px-4 py-4 sm:px-5">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#e2edf9] text-[#245b8f]">
-                <CalendarDays size={19} aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[#173252]">Reservar horários selecionados</h2>
-                <p className="mt-1 truncate text-xs text-[#5f6f82]">
-                  Professor: <strong className="font-semibold text-[#34445a]">{currentTeacherName}</strong>
-                </p>
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="teacher-booking-dialog-title"
+            className="max-h-[calc(100vh-2rem)] w-full max-w-3xl overflow-y-auto rounded-xl border border-[#cbd8e6] bg-white p-3 shadow-2xl sm:p-4"
+            data-testid="teacher-booking-panel"
+          >
+            <header className="mb-3 flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#eaf1f8] text-[#345779]">
+                  <CalendarDays size={15} aria-hidden="true" />
+                </span>
+                <h2 id="teacher-booking-dialog-title" className="text-sm font-bold text-[#173252]">
+                  Reservar horários
+                </h2>
+                <span className="shrink-0 rounded-full border border-[#d5e2f0] bg-white px-2.5 py-1 text-xs font-semibold text-[#345779]">
+                  {teacherBookingSlots.length} {teacherBookingSlots.length === 1 ? "horário" : "horários"}
+                </span>
               </div>
-              <span className="hidden shrink-0 rounded-full border border-[#d5e2f0] bg-white px-2.5 py-1 text-xs font-semibold text-[#345779] sm:inline-flex">
-                {teacherBookingSlots.length} {teacherBookingSlots.length === 1 ? "horário" : "horários"}
-              </span>
-            </div>
-            <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
-              <span className="rounded-full border border-[#d5e2f0] bg-white px-2.5 py-1 text-xs font-semibold text-[#345779] sm:hidden">
-                {teacherBookingSlots.length} {teacherBookingSlots.length === 1 ? "horário" : "horários"}
-              </span>
               <button
                 type="button"
-                onClick={() => {
-                  setTeacherBookingSlots([]);
-                  setTeacherBookingError("");
-                  setTeacherBookingMessage("");
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#cbd8e6] bg-white px-3 py-2 text-xs font-semibold text-[#34445a] transition hover:border-[#9baec4] hover:bg-[#f5f8fb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245b8f] focus-visible:ring-offset-2"
+                aria-label="Fechar painel de reserva"
+                title="Fechar painel"
+                disabled={teacherBookingSaving}
+                onClick={() => setTeacherBookingPanelOpen(false)}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#5f6f82] transition hover:bg-[#f1f5f9] hover:text-[#173252] disabled:opacity-50"
               >
-                <X size={14} aria-hidden="true" />
-                Cancelar seleção
+                <X size={16} aria-hidden="true" />
               </button>
-            </div>
-          </div>
-          <div className="space-y-4 p-4 sm:p-5">
-            <p className="rounded-lg border border-[#d5e2f0] bg-[#f7faff] px-3 py-2 text-xs text-[#45617f]">
-              {campusSettings.sameDayBookingEnabled
-                ? `Agendamento no mesmo dia liberado somente entre ${reservationSameDayWindowLabel(campusSettings.sameDayBookingWindows) || "nenhum horário configurado"}.`
-                : "Agendamentos no mesmo dia estão bloqueados pelo administrador."}
-            </p>
-            <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,0.85fr)] lg:items-end">
-              <label className="space-y-1.5 text-xs font-semibold text-[#34445a]">
+            </header>
+            <div className="space-y-3">
+              {teacherBookingError && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+                  data-testid="teacher-booking-error"
+                >
+                  {teacherBookingError}
+                </p>
+              )}
+              {roomsSyncError && (
+                <p
+                  role="alert"
+                  className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"
+                  data-testid="teacher-booking-rooms-error"
+                >
+                  Não foi possível confirmar o cadastro de salas. Atualize a planilha ou contate o TI.
+                </p>
+              )}
+              <label className="block space-y-1.5 text-xs font-semibold text-[#34445a]">
                 Turma ou série
                 <select
                   value={teacherBookingClass}
                   onChange={(event) => setTeacherBookingClassSelection(event.target.value)}
-                  className="h-11 w-full rounded-xl border border-[#cbd8e6] bg-white px-3 text-sm font-normal text-[#263950] shadow-sm outline-none transition focus:border-[#4b78a8] focus:ring-2 focus:ring-[#245b8f]/15 disabled:bg-[#f5f7fa]"
+                  className="h-10 w-full rounded-lg border border-[#cbd8e6] bg-white px-3 text-sm font-normal text-[#263950] outline-none transition focus:border-[#4b78a8] focus:ring-2 focus:ring-[#245b8f]/15 disabled:bg-[#f5f7fa]"
                   data-testid="teacher-booking-class"
                   required
                   disabled={
@@ -1439,9 +1449,9 @@ function QuickAccess({
                 >
                   <option value="">
                     {roomCatalogLoading
-                      ? "Carregando salas cadastradas..."
-                      : teacherBookingSlots.length > 0 && teacherClassOptions.length === 0
-                        ? "Nenhuma turma com sala nos períodos selecionados"
+                      ? "Carregando turmas..."
+                      : teacherClassOptions.length === 0
+                        ? "Nenhuma turma disponível"
                         : "Selecione sua turma"}
                   </option>
                   {teacherClassOptions.map((entry) => (
@@ -1450,108 +1460,88 @@ function QuickAccess({
                     </option>
                   ))}
                 </select>
-                {teacherBookingSlots.length > 0 && !roomCatalogLoading && !roomsSyncError && (
-                  <span className="block font-normal text-[#5f6f82]">
-                    {teacherClassOptions.length > 0
-                      ? "As opções têm sala vinculada em todos os períodos selecionados."
-                      : "Nenhuma turma do seu perfil tem sala vinculada em todos os períodos escolhidos. Confira o cadastro de salas e os períodos."}
-                  </span>
-                )}
               </label>
-              <div className="flex min-h-11 items-center gap-2 rounded-xl bg-[#f5f8fb] px-3 py-2 text-xs leading-5 text-[#5f6f82]">
-                <Info size={16} className="shrink-0 text-[#4c739c]" aria-hidden="true" />
-                <p>
-                  {teacherSegments.length > 1
-                    ? `Opções limitadas ao seu perfil: ${teacherSegments.join(" e ")}.`
-                    : `Opções limitadas ao seu perfil: ${teacherSegments[0] ?? "segmento cadastrado"}.`}
-                </p>
-              </div>
-            </div>
-            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
-              {teacherBookingSlots.map((slot, index) => {
-                const allowedRooms = roomOptionsForTeacherSlot(slot);
-                return (
-                  <div
-                    key={slot.key}
-                    className="grid gap-3 rounded-xl border border-[#e1e8f0] bg-[#fbfcfe] p-3 sm:grid-cols-[minmax(0,1fr)_minmax(200px,0.65fr)] sm:items-center sm:p-3.5"
-                  >
-                    <div className="flex min-w-0 items-start gap-3">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#eaf1f8] text-[#345779]">
-                        <CalendarDays size={16} aria-hidden="true" />
-                      </span>
+              <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                {teacherBookingSlots.map((slot, index) => {
+                  const allowedRooms = roomOptionsForTeacherSlot(slot);
+                  return (
+                    <div
+                      key={slot.key}
+                      className="grid gap-2 rounded-lg border border-[#e1e8f0] bg-[#fbfcfe] p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(200px,0.65fr)] sm:items-center"
+                    >
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-[#263950]">
                           {dateFormatter.format(new Date(`${slot.date}T12:00:00`))}
                         </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5f6f82]">
-                          <span className="inline-flex items-center gap-1">
-                            <Clock3 size={13} aria-hidden="true" />
-                            {slot.start}–{slot.end}
-                          </span>
+                        <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-[#5f6f82]">
+                          <span>{slot.start}–{slot.end}</span>
                           <span className="font-medium text-[#45617f]">{slot.cart} · {slot.period}</span>
-                        </div>
+                        </p>
                       </div>
+                      <label className="space-y-1 text-xs font-semibold text-[#34445a]" htmlFor={`teacher-booking-room-${index}`}>
+                        Sala
+                        <select
+                          id={`teacher-booking-room-${index}`}
+                          value={slot.room}
+                          onChange={(event) => {
+                            setTeacherBookingSlots((current) => current.map((item) =>
+                              item.key === slot.key ? { ...item, room: event.target.value } : item,
+                            ));
+                            setTeacherBookingError("");
+                          }}
+                          className="h-9 w-full rounded-lg border border-[#cbd8e6] bg-white px-3 text-sm font-normal text-[#263950] outline-none transition focus:border-[#4b78a8] focus:ring-2 focus:ring-[#245b8f]/15 disabled:bg-[#f5f7fa]"
+                          required
+                          data-testid={`teacher-booking-room-${index}`}
+                          disabled={
+                            roomCatalogLoading ||
+                            Boolean(roomsSyncError) ||
+                            !selectedTeacherClass ||
+                            allowedRooms.length === 0
+                          }
+                        >
+                          <option value="">
+                            {roomCatalogLoading
+                              ? "Carregando salas..."
+                              : allowedRooms.length
+                                ? "Selecione a sala"
+                                : "Sem sala disponível"}
+                          </option>
+                          {allowedRooms.map((room) => <option key={room} value={room}>{room}</option>)}
+                        </select>
+                      </label>
                     </div>
-                    <label className="space-y-1.5 text-xs font-semibold text-[#34445a]" htmlFor={`teacher-booking-room-${index}`}>
-                      Sala cadastrada
-                      <select
-                        id={`teacher-booking-room-${index}`}
-                        value={slot.room}
-                        onChange={(event) => {
-                          setTeacherBookingSlots((current) => current.map((item) =>
-                            item.key === slot.key ? { ...item, room: event.target.value } : item,
-                          ));
-                          setTeacherBookingError("");
-                        }}
-                        className="h-10 w-full rounded-lg border border-[#cbd8e6] bg-white px-3 text-sm font-normal text-[#263950] outline-none transition focus:border-[#4b78a8] focus:ring-2 focus:ring-[#245b8f]/15 disabled:bg-[#f5f7fa]"
-                        required
-                        data-testid={`teacher-booking-room-${index}`}
-                        disabled={
-                          roomCatalogLoading ||
-                          Boolean(roomsSyncError) ||
-                          !selectedTeacherClass ||
-                          allowedRooms.length === 0
-                        }
-                      >
-                        <option value="">
-                          {roomCatalogLoading
-                            ? "Carregando salas cadastradas..."
-                            : allowedRooms.length
-                              ? "Selecione a sala"
-                              : "Sem sala para esta turma e período"}
-                        </option>
-                        {allowedRooms.map((room) => <option key={room} value={room}>{room}</option>)}
-                      </select>
-                    </label>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+              <div className="flex flex-col-reverse gap-2 border-t border-[#e5ebf2] pt-3 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  disabled={teacherBookingSaving}
+                  onClick={cancelTeacherBookingSelection}
+                  className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-[#cbd8e6] px-4 text-sm font-semibold text-[#34445a] transition hover:bg-[#f5f8fb] disabled:opacity-50 sm:w-auto"
+                >
+                  Cancelar seleção
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    teacherBookingSaving ||
+                    roomCatalogLoading ||
+                    Boolean(roomsSyncError)
+                  }
+                  onClick={() => void createTeacherReservations()}
+                  className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#245b8f] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#194775] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245b8f] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                  data-testid="teacher-booking-submit"
+                >
+                  {teacherBookingSaving
+                    ? "Salvando..."
+                    : `Reservar ${teacherBookingSlots.length} ${teacherBookingSlots.length === 1 ? "horário" : "horários"}`}
+                </button>
+              </div>
             </div>
-            <div className="flex flex-col-reverse gap-3 border-t border-[#e5ebf2] pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="flex items-start gap-2 text-xs leading-5 text-[#5f6f82]">
-                <Info size={15} className="mt-0.5 shrink-0 text-[#7890a8]" aria-hidden="true" />
-                <span>
-                  Seu nome vem do seu acesso. As salas seguem o cadastro do TI; horários já ocupados não podem ser editados por esta tela.
-                </span>
-              </p>
-              <button
-                type="button"
-                disabled={
-                  teacherBookingSaving ||
-                  roomCatalogLoading ||
-                  Boolean(roomsSyncError)
-                }
-                onClick={() => void createTeacherReservations()}
-                className="inline-flex h-11 w-full shrink-0 items-center justify-center rounded-xl bg-[#245b8f] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#194775] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#245b8f] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-                data-testid="teacher-booking-submit"
-              >
-                {teacherBookingSaving
-                  ? "Salvando..."
-                  : `Reservar ${teacherBookingSlots.length} ${teacherBookingSlots.length === 1 ? "horário" : "horários"}`}
-              </button>
-            </div>
-          </div>
-        </section>
+          </section>
+        </div>,
+        document.body,
       )}
       {!readOnly && undoStack.length > 0 && (
         <button
@@ -1695,7 +1685,7 @@ function QuickAccess({
                     return (
                       <section
                         key={cartName}
-                        className="flex h-[720px] min-h-[720px] min-w-0 flex-col overflow-hidden border border-[#9daabd] bg-white"
+                        className="flex h-[650px] min-h-[650px] min-w-0 flex-col overflow-hidden border border-[#9daabd] bg-white"
                         data-testid={`quick-cart-sheet-${dateKey}-${cartName}`}
                       >
                         <h2
@@ -1882,8 +1872,11 @@ function QuickAccess({
                                           : `${teacherBookingSlots.some((item) => item.key === targetKey) ? "Remover seleção de" : "Selecionar"} ${slot.start} ${slot.period}, ${dateFormatter.format(date)}, ${cartName}`}
                                         data-testid={`teacher-book-slot-${targetKey}`}
                                         onClick={() => {
+                                          const isSelected = teacherBookingSlots.some(
+                                            (item) => item.key === targetKey,
+                                          );
                                           setTeacherBookingSlots((current) =>
-                                            current.some((item) => item.key === targetKey)
+                                            isSelected
                                               ? current.filter((item) => item.key !== targetKey)
                                               : [...current, {
                                                   key: targetKey,
@@ -1907,6 +1900,13 @@ function QuickAccess({
                                                   })(),
                                                 }],
                                           );
+                                          if (isSelected) {
+                                            if (teacherBookingSlots.length === 1) {
+                                              setTeacherBookingPanelOpen(false);
+                                            }
+                                          } else {
+                                            setTeacherBookingPanelOpen(true);
+                                          }
                                           setTeacherBookingError("");
                                           setTeacherBookingMessage("");
                                         }}

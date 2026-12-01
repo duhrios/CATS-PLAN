@@ -134,6 +134,14 @@ describe("teacher spreadsheet view", () => {
     expect(screen.queryByRole("separator", { name: /ajustar largura da coluna/i }))
       .not.toBeInTheDocument();
     expect(screen.queryByText(/layout inspirado|somente para consulta/i)).not.toBeInTheDocument();
+    const teacherGrid = screen.getByTestId("quick-week-grid");
+    const visibleDays = teacherGrid.querySelectorAll('article[data-testid^="quick-day-"]').length;
+    expect(teacherGrid.style.gridTemplateColumns)
+      .toBe(Array(visibleDays).fill("613px").join(" "));
+    expect(screen.getAllByTestId("quick-day-grid")[0].style.gridTemplateColumns)
+      .toBe("195px 195px 195px");
+    expect(screen.getAllByTestId(/^quick-cart-sheet-/)[0].className)
+      .toContain("h-[650px]");
 
     const teacherName = screen.getByText("Ana Souza");
     const reservation = teacherName.closest("[draggable]");
@@ -155,13 +163,13 @@ describe("teacher spreadsheet view", () => {
 
     expect(screen.getByLabelText("Escolher semana pela data")).toHaveValue("2026-11-25");
     await waitFor(() => {
-      expect(screen.getByTestId("quick-week-scroll-container").scrollLeft).toBe(1342);
+      expect(screen.getByTestId("quick-week-scroll-container").scrollLeft).toBe(1228);
     });
     const scrollContainer = screen.getByTestId("quick-week-scroll-container");
     scrollContainer.scrollLeft = 0;
     fireEvent.scroll(scrollContainer);
     fireEvent.click(screen.getByRole("button", { name: "Hoje" }));
-    await waitFor(() => expect(scrollContainer.scrollLeft).toBe(1342));
+    await waitFor(() => expect(scrollContainer.scrollLeft).toBe(1228));
   });
 
   it("counts reservations marked complete as completed instead of pending movement", () => {
@@ -280,7 +288,7 @@ describe("teacher spreadsheet view", () => {
     const todayKey = formatDateKey(new Date("2026-11-25T12:00:00"));
     const today = await screen.findByTestId(`quick-day-${todayKey}`);
     const scrollContainer = screen.getByTestId("quick-week-scroll-container");
-    await waitFor(() => expect(scrollContainer.scrollLeft).toBe(1342));
+    await waitFor(() => expect(scrollContainer.scrollLeft).toBe(1228));
     scrollContainer.scrollLeft = 760;
 
     fireEvent.click(within(today).getByRole("button", {
@@ -350,9 +358,12 @@ describe("teacher spreadsheet view", () => {
 
     render(<SpreadsheetViewPage readOnly />);
 
-    fireEvent.click(await screen.findByTestId(
+    const mondaySlot = await screen.findByTestId(
       `teacher-book-slot-${mondayKey}-Carrinho A-Manhã-07:00-07:45`,
-    ));
+    );
+    fireEvent.click(mondaySlot);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar painel de reserva" }));
+    expect(mondaySlot).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByTestId(
       `teacher-book-slot-${tuesdayKey}-Carrinho A-Tarde-13:00-13:45`,
     ));
@@ -365,7 +376,13 @@ describe("teacher spreadsheet view", () => {
 
     fireEvent.change(classSelect, { target: { value: "Fundamental 2::6º ano B" } });
 
-    expect(screen.getByTestId("teacher-booking-panel")).toHaveTextContent("Professor: Ana Souza");
+    const teacherBookingPanel = screen.getByTestId("teacher-booking-panel");
+    expect(teacherBookingPanel).toHaveAttribute("role", "dialog");
+    expect(teacherBookingPanel).toHaveAttribute("aria-modal", "true");
+    expect(teacherBookingPanel.parentElement?.parentElement).toBe(document.body);
+    expect(teacherBookingPanel).not.toHaveTextContent("Professor:");
+    expect(teacherBookingPanel).not.toHaveTextContent("Opções limitadas ao seu perfil");
+    expect(teacherBookingPanel).not.toHaveTextContent("Seu nome vem do seu acesso");
     expect(screen.queryByRole("textbox", { name: /nome do professor/i })).not.toBeInTheDocument();
     expect(screen.getByTestId("teacher-booking-room-0")).toHaveValue("Sala 07");
     expect(screen.getByTestId("teacher-booking-room-1")).toHaveValue("Sala 10");
@@ -575,8 +592,8 @@ describe("teacher spreadsheet view", () => {
     expect(quickWeekScroll).toContainElement(screen.getByTestId("quick-week-grid"));
     const quickWeekGrid = screen.getByTestId("quick-week-grid");
     const visibleDays = quickWeekGrid.querySelectorAll('article[data-testid^="quick-day-"]').length;
-    const baseColumns = Array(visibleDays).fill("670px");
-    const gridWidth = visibleDays * 670 + Math.max(0, visibleDays - 1);
+    const baseColumns = Array(visibleDays).fill("613px");
+    const gridWidth = visibleDays * 613 + Math.max(0, visibleDays - 1);
     expect(quickWeekGrid.style.width).toBe(`${gridWidth}px`);
     expect(quickWeekGrid.style.gridTemplateColumns)
       .toBe(baseColumns.join(" "));
@@ -588,7 +605,7 @@ describe("teacher spreadsheet view", () => {
       .toContain("grid-cols-[96px_minmax(0,1fr)]");
 
     const weekdayIndex = (new Date().getDay() + 6) % 7;
-    const initialFocusLeft = weekdayIndex < 5 ? weekdayIndex * 671 : 0;
+    const initialFocusLeft = weekdayIndex < 5 ? weekdayIndex * 614 : 0;
     await waitFor(() => expect(quickWeekScroll.scrollLeft).toBe(initialFocusLeft));
     quickWeekTopScroll.scrollLeft = 320;
     fireEvent.scroll(quickWeekTopScroll);
@@ -657,15 +674,15 @@ describe("teacher spreadsheet view", () => {
     const firstResizer = screen.getAllByRole("separator", {
       name: "Ajustar largura da coluna Carrinho A",
     })[0];
-    expect(firstResizer).toHaveAttribute("aria-valuenow", "214");
+    expect(firstResizer).toHaveAttribute("aria-valuenow", "195");
 
     fireEvent.keyDown(firstResizer, { key: "ArrowRight", shiftKey: true });
 
-    expect(firstResizer).toHaveAttribute("aria-valuenow", "254");
+    expect(firstResizer).toHaveAttribute("aria-valuenow", "235");
     expect(screen.getAllByTestId("quick-day-grid")[0].style.gridTemplateColumns)
-      .toBe("254px 214px 214px");
+      .toBe("235px 195px 195px");
     expect(window.localStorage.getItem("controle-carrinhos-quick-cart-column-widths"))
-      .toBe('{"Carrinho A":254}');
+      .toBe('{"Carrinho A":235}');
     expect(screen.getByText("Larguras salvas neste dispositivo."))
       .toHaveAttribute("role", "status");
 
@@ -674,10 +691,10 @@ describe("teacher spreadsheet view", () => {
     const restoredResizer = screen.getAllByRole("separator", {
       name: "Ajustar largura da coluna Carrinho A",
     })[0];
-    expect(restoredResizer).toHaveAttribute("aria-valuenow", "254");
+    expect(restoredResizer).toHaveAttribute("aria-valuenow", "235");
 
     fireEvent.click(screen.getByRole("button", { name: "Restaurar larguras padrão" }));
-    expect(restoredResizer).toHaveAttribute("aria-valuenow", "214");
+    expect(restoredResizer).toHaveAttribute("aria-valuenow", "195");
     expect(window.localStorage.getItem("controle-carrinhos-quick-cart-column-widths"))
       .toBeNull();
   });
@@ -1275,7 +1292,7 @@ describe("teacher spreadsheet view", () => {
 
     for (const cartName of ["Carrinho A", "Carrinho B", "Carrinho C"]) {
       expect(screen.getByTestId(`quick-cart-sheet-${today}-${cartName}`).className)
-        .toContain("h-[720px]");
+        .toContain("h-[650px]");
     }
     expect(screen.getAllByTestId("quick-schedule-row-Carrinho A-16:50")[0].className)
       .toContain("h-8");
@@ -1349,8 +1366,8 @@ describe("teacher spreadsheet view", () => {
     render(<SpreadsheetViewPage />);
     const grid = screen.getByTestId("quick-week-grid");
     const visibleDays = grid.querySelectorAll('article[data-testid^="quick-day-"]').length;
-    const baseColumns = Array(visibleDays).fill("670px").join(" ");
-    const baseGridWidth = visibleDays * 670 + Math.max(0, visibleDays - 1);
+    const baseColumns = Array(visibleDays).fill("613px").join(" ");
+    const baseGridWidth = visibleDays * 613 + Math.max(0, visibleDays - 1);
     const spacer = screen.getByTestId("quick-week-scroll-spacer");
     expect(grid.style.width).toBe(`${baseGridWidth}px`);
     const reserveButton = (await screen.findAllByRole("button", {
