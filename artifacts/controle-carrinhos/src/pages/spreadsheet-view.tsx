@@ -319,7 +319,7 @@ type QuickBookingTarget = {
   period: "Manhã" | "Tarde";
 };
 
-const quickDayColumnWidth = 760;
+const quickDayColumnWidth = 670;
 const quickDayColumnGap = 1;
 
 function QuickBookingForm({
@@ -1484,7 +1484,7 @@ function QuickAccess({
                   </span>
                 </header>
                 <div
-                  className="grid min-w-[740px] grid-cols-3 gap-1.5 p-2"
+                  className="grid min-w-0 grid-cols-3 gap-1.5 p-2"
                   data-testid="quick-day-grid"
                 >
                   {cartNames.map((cartName, cartIndex) => {
@@ -1601,9 +1601,9 @@ function QuickAccess({
                                 className={`grid grid-cols-[96px_minmax(0,1fr)] border-b border-[#b9c4d1] text-[11px] ${
                                   slot ? "transition-colors" : ""
                                 } ${
-                                  row.reservations.length > 1
-                                    ? "min-h-16"
-                                    : "h-16 overflow-hidden"
+                                  row.reservations.length > 0
+                                    ? "min-h-14"
+                                    : "h-8 overflow-hidden"
                                 } ${
                                   isDropTarget
                                     ? "bg-[#d9ead3] outline outline-2 -outline-offset-2 outline-[#54804c]"
