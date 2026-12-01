@@ -310,8 +310,16 @@ const isInteractiveTarget = (target: EventTarget | null) =>
   target instanceof Element &&
   Boolean(target.closest("button, input, select, textarea, a, [contenteditable='true']"));
 
-const quickDayColumnWidth = 670;
-const quickDayColumnEditWidth = 760;
+type QuickBookingTarget = {
+  key: string;
+  date: string;
+  cart: string;
+  start: string;
+  end: string;
+  period: "Manhã" | "Tarde";
+};
+
+const quickDayColumnWidth = 760;
 const quickDayColumnGap = 1;
 
 function QuickBookingForm({
@@ -356,6 +364,8 @@ function QuickBookingForm({
   onCancel: () => void;
 }) {
   const suffix = `${cartName}-${start}`;
+  const classOptionsListId = `quick-class-options-${suffix}`;
+  const roomOptionsListId = `quick-room-options-${suffix}`;
   const selectedSegments = [...new Set(classOptions
     .filter((entry) =>
       entry.period === period &&
@@ -364,46 +374,91 @@ function QuickBookingForm({
     .map((entry) => entry.segment))];
   return (
     <form
-      className="space-y-1"
+      className="space-y-2"
       data-testid={`quick-book-form-${cartName}-${start}`}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
     >
-      <ResponsibleNameCombobox
-        label="Nome do professor"
-        placeholder="Nome do professor"
-        value={teacher}
-        suggestions={teacherSuggestions}
-        onChange={onTeacherChange}
-        onSelect={onTeacherSelect}
-        className="w-full min-w-0 rounded border border-[#9baec4] bg-white px-1.5 py-1 text-[10px] text-[#172d49] outline-none focus:border-[#345779]"
-        testId="quick-book-teacher"
-        required
-        disabled={saving}
-        autoFocus
-      />
-      {teacherSuggestionsError && (
-        <p role="alert" className="text-[10px] text-red-700">
-          Não foi possível carregar as sugestões de professores: {teacherSuggestionsError}. A reserva manual continua disponível.
-        </p>
-      )}
-      <input required maxLength={80} aria-label="Ano ou série" placeholder="Ano / série" list={`quick-class-options-${suffix}`} value={className} disabled={saving} onChange={(event) => onClassChange(event.target.value)} className="w-full min-w-0 rounded border border-[#9baec4] bg-white px-1.5 py-1 text-[10px] text-[#172d49] outline-none focus:border-[#345779]" />
-      {selectedSegments.length > 0 && <div className="flex items-center gap-1" data-testid="quick-book-segment"><span className="text-[9px] text-slate-500">Etapa:</span>{selectedSegments.map((segment) => <span key={segment} title={segment} aria-label={`Etapa ${segment}`} className="rounded bg-[#eaf1f8] px-1.5 py-0.5 text-[9px] font-bold text-[#345779]">{segmentAbbreviation(segment)}</span>)}</div>}
-      <datalist id={`quick-class-options-${suffix}`}>
-        {[...new Set(classOptions.filter((entry) => entry.period === period).map((entry) => entry.className))].map((option) => <option key={option} value={option} />)}
-      </datalist>
-      <input required maxLength={80} aria-label="Sala" placeholder="Sala" list={`quick-room-options-${suffix}`} value={room} disabled={saving} onChange={(event) => onRoomChange(event.target.value)} className="w-full min-w-0 rounded border border-[#9baec4] bg-white px-1.5 py-1 text-[10px] text-[#172d49] outline-none focus:border-[#345779]" />
-      <datalist id={`quick-room-options-${suffix}`}>
-        {roomOptions.map((option) => <option key={option} value={option} />)}
-      </datalist>
-      {error && <p role="alert" className="text-[10px] text-red-700">{error}</p>}
-      <div className="flex flex-wrap gap-1">
-        <button type="submit" disabled={saving} className="rounded bg-[#345779] px-1.5 py-0.5 text-[10px] font-semibold text-white disabled:opacity-50">
+      <div className="grid gap-2 sm:grid-cols-3">
+        <div className="min-w-0 space-y-1">
+          <ResponsibleNameCombobox
+            label="Nome do professor"
+            placeholder="Nome do professor"
+            value={teacher}
+            suggestions={teacherSuggestions}
+            onChange={onTeacherChange}
+            onSelect={onTeacherSelect}
+            className="h-8 w-full min-w-0 rounded-lg border border-[#cbd8e6] bg-white px-2 text-xs text-[#172d49] outline-none focus:border-[#345779] focus:ring-2 focus:ring-[#345779]/15"
+            testId="quick-book-teacher"
+            required
+            disabled={saving}
+            autoFocus
+          />
+          {teacherSuggestionsError && (
+            <p role="alert" className="text-[10px] leading-4 text-red-700">
+              Não foi possível carregar sugestões. A reserva manual continua disponível.
+            </p>
+          )}
+        </div>
+        <div className="min-w-0 space-y-1">
+          <input
+            required
+            maxLength={80}
+            aria-label="Ano ou série"
+            placeholder="Ano / série"
+            list={classOptionsListId}
+            value={className}
+            disabled={saving}
+            onChange={(event) => onClassChange(event.target.value)}
+            className="h-8 w-full min-w-0 rounded-lg border border-[#cbd8e6] bg-white px-2 text-xs text-[#172d49] outline-none focus:border-[#345779] focus:ring-2 focus:ring-[#345779]/15"
+          />
+          {selectedSegments.length > 0 && (
+            <div className="flex min-h-4 items-center gap-1" data-testid="quick-book-segment">
+              <span className="text-[9px] text-slate-500">Etapa:</span>
+              {selectedSegments.map((segment) => (
+                <span
+                  key={segment}
+                  title={segment}
+                  aria-label={`Etapa ${segment}`}
+                  className="rounded bg-[#eaf1f8] px-1.5 py-0.5 text-[9px] font-bold text-[#345779]"
+                >
+                  {segmentAbbreviation(segment)}
+                </span>
+              ))}
+            </div>
+          )}
+          <datalist id={classOptionsListId}>
+            {[...new Set(classOptions
+              .filter((entry) => entry.period === period)
+              .map((entry) => entry.className))]
+              .map((option) => <option key={option} value={option} />)}
+          </datalist>
+        </div>
+        <div className="min-w-0">
+          <input
+            required
+            maxLength={80}
+            aria-label="Sala"
+            placeholder="Sala"
+            list={roomOptionsListId}
+            value={room}
+            disabled={saving}
+            onChange={(event) => onRoomChange(event.target.value)}
+            className="h-8 w-full min-w-0 rounded-lg border border-[#cbd8e6] bg-white px-2 text-xs text-[#172d49] outline-none focus:border-[#345779] focus:ring-2 focus:ring-[#345779]/15"
+          />
+          <datalist id={roomOptionsListId}>
+            {roomOptions.map((option) => <option key={option} value={option} />)}
+          </datalist>
+        </div>
+      </div>
+      {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="submit" disabled={saving} className="rounded-lg bg-[#345779] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#284663] disabled:opacity-50">
           {saving ? "Salvando..." : editing ? "Salvar edição" : "Reservar"}
         </button>
-        <button type="button" disabled={saving} onClick={onCancel} className="rounded px-1.5 py-0.5 text-[10px] text-slate-600 hover:bg-slate-100">
+        <button type="button" disabled={saving} onClick={onCancel} className="rounded-lg border border-[#d6e0ea] px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 disabled:opacity-50">
           Cancelar
         </button>
       </div>
@@ -476,7 +531,7 @@ function QuickAccess({
   const [moveMessage, setMoveMessage] = useState("");
   const [undoStack, setUndoStack] = useState<Reservation[][]>([]);
   const [undoing, setUndoing] = useState(false);
-  const [bookingTarget, setBookingTarget] = useState<string | null>(null);
+  const [bookingTarget, setBookingTarget] = useState<QuickBookingTarget | null>(null);
   const [editingReservation, setEditingReservation] = useState<Reservation | null>(null);
   const [bookingTeacher, setBookingTeacher] = useState("");
   const [bookingTeacherProfileId, setBookingTeacherProfileId] = useState<string | null>(null);
@@ -699,14 +754,9 @@ function QuickAccess({
   const topWeekScrollRef = useRef<HTMLDivElement>(null);
   const weekScrollRef = useRef<HTMLDivElement>(null);
   const appliedFocusRequestRef = useRef<number | null>(null);
-  const activeBookingDate = bookingTarget?.slice(0, 10);
   const dayColumnWidths = useMemo(
-    () => dates.map((date) =>
-      formatDateKey(date) === activeBookingDate
-        ? quickDayColumnEditWidth
-        : quickDayColumnWidth,
-    ),
-    [activeBookingDate, dates],
+    () => dates.map(() => quickDayColumnWidth),
+    [dates],
   );
   const dayColumnOffsets = useMemo(() => {
     let offset = 0;
@@ -907,8 +957,24 @@ function QuickAccess({
       setTeacherBookingSaving(false);
     }
   };
+  const cancelBooking = () => {
+    setBookingTarget(null);
+    setEditingReservation(null);
+    setBookingTeacher("");
+    setBookingTeacherProfileId(null);
+    setBookingClass("");
+    setBookingRoom("");
+    setBookingError("");
+  };
   const startEditingReservation = (reservation: Reservation) => {
-    setBookingTarget(`${reservation.date}-${reservation.cart}-${reservation.period}-${reservation.start}-${reservation.end}`);
+    setBookingTarget({
+      key: `${reservation.date}-${reservation.cart}-${reservation.period}-${reservation.start}-${reservation.end}`,
+      date: reservation.date,
+      cart: reservation.cart,
+      start: reservation.start,
+      end: reservation.end,
+      period: reservation.period,
+    });
     setEditingReservation(reservation);
     setBookingTeacher(reservation.teacher);
     setBookingTeacherProfileId(null);
@@ -1313,6 +1379,60 @@ function QuickAccess({
           Desfazer última mudança (Ctrl+Z)
         </button>
       )}
+      {bookingTarget && canDirectBook && (
+        <section
+          aria-label="Edição de agendamento"
+          className="mx-auto mb-3 w-full max-w-3xl rounded-xl border border-[#cbd8e6] bg-white p-3 shadow-sm sm:p-4"
+          data-testid="quick-booking-panel"
+        >
+          <div className="mb-3 flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#eaf1f8] text-[#345779]">
+                <Pencil size={15} aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-[#173252]">
+                  {editingReservation ? "Editar agendamento" : "Novo agendamento"}
+                </h2>
+                <p className="mt-0.5 truncate text-xs text-[#5f6f82]">
+                  {bookingTarget.cart} · {dateFormatter.format(new Date(`${bookingTarget.date}T12:00:00`))} · {bookingTarget.period} · {bookingTarget.start}–{bookingTarget.end}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Fechar edição"
+              title="Fechar edição"
+              disabled={bookingSaving}
+              onClick={cancelBooking}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#5f6f82] transition hover:bg-[#f1f5f9] hover:text-[#173252] disabled:opacity-50"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <QuickBookingForm
+            cartName={bookingTarget.cart}
+            start={bookingTarget.start}
+            period={bookingTarget.period}
+            editing={Boolean(editingReservation)}
+            teacher={bookingTeacher}
+            className={bookingClass}
+            room={bookingRoom}
+            saving={bookingSaving}
+            error={bookingError}
+            classOptions={bookingClassOptions(bookingTarget.period)}
+            roomOptions={bookingRoomOptions(bookingTarget.period)}
+            teacherSuggestions={teacherProfiles.map((profile) => profile.name)}
+            teacherSuggestionsError={teacherProfilesError}
+            onTeacherChange={changeBookingTeacher}
+            onTeacherSelect={(value) => selectBookingTeacher(value, bookingTarget.period)}
+            onClassChange={(value) => changeBookingClass(value, bookingTarget.period)}
+            onRoomChange={(value) => changeBookingRoom(value, bookingTarget.period)}
+            onSubmit={() => void createReservation(bookingTarget)}
+            onCancel={cancelBooking}
+          />
+        </section>
+      )}
       <div
         aria-label="Barra superior de rolagem da planilha semanal"
         className="h-4 w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain"
@@ -1364,7 +1484,7 @@ function QuickAccess({
                   </span>
                 </header>
                 <div
-                  className="grid min-w-0 grid-cols-3 gap-1.5 p-2"
+                  className="grid min-w-[740px] grid-cols-3 gap-1.5 p-2"
                   data-testid="quick-day-grid"
                 >
                   {cartNames.map((cartName, cartIndex) => {
@@ -1481,7 +1601,7 @@ function QuickAccess({
                                 className={`grid grid-cols-[96px_minmax(0,1fr)] border-b border-[#b9c4d1] text-[11px] ${
                                   slot ? "transition-colors" : ""
                                 } ${
-                                  bookingTarget === targetKey || row.reservations.length > 1
+                                  row.reservations.length > 1
                                     ? "min-h-16"
                                     : "h-16 overflow-hidden"
                                 } ${
@@ -1496,60 +1616,33 @@ function QuickAccess({
                               <div className="min-w-0 px-1.5 py-1">
                                 {row.reservations.length === 0 ? (
                                   canDirectBook && slot ? (
-                                    bookingTarget === targetKey ? (
-                                      <QuickBookingForm
-                                        cartName={cartName}
-                                        start={row.start}
-                                        period={period}
-                                        editing={false}
-                                        teacher={bookingTeacher}
-                                        className={bookingClass}
-                                        room={bookingRoom}
-                                        saving={bookingSaving}
-                                        error={bookingError}
-                                        classOptions={bookingClassOptions(period)}
-                                        roomOptions={bookingRoomOptions(period)}
-                                        teacherSuggestions={teacherProfiles.map((profile) => profile.name)}
-                                        teacherSuggestionsError={teacherProfilesError}
-                                        onTeacherChange={changeBookingTeacher}
-                                        onTeacherSelect={(value) => selectBookingTeacher(value, period)}
-                                        onClassChange={(value) => changeBookingClass(value, period)}
-                                        onRoomChange={(value) => changeBookingRoom(value, period)}
-                                        onSubmit={() => void createReservation({
-                                            date: dateKey,
-                                            cart: cartName,
-                                            start: slot.start,
-                                            end: slot.end,
-                                            period: slot.period,
-                                          })}
-                                        onCancel={() => {
-                                          setBookingTarget(null);
-                                          setEditingReservation(null);
-                                          setBookingTeacher("");
-                                          setBookingTeacherProfileId(null);
-                                          setBookingClass("");
-                                          setBookingRoom("");
-                                          setBookingError("");
-                                        }}
-                                      />
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        aria-label={`Reservar horário ${slot.start} para ${cartName}`}
-                                        onClick={() => {
-                                          setBookingTarget(targetKey);
-                                          setEditingReservation(null);
-                                          setBookingTeacher("");
-                                          setBookingTeacherProfileId(null);
-                                          setBookingClass("");
-                                          setBookingRoom("");
-                                          setBookingError("");
-                                        }}
-                                        className="w-full rounded px-1 py-0.5 text-left text-slate-300 hover:bg-[#e8eff7] hover:text-[#345779]"
-                                      >
-                                        — <span className="sr-only">Reservar para professor</span>
-                                      </button>
-                                    )
+                                    <button
+                                      type="button"
+                                      aria-label={`Reservar horário ${slot.start} para ${cartName}`}
+                                      onClick={() => {
+                                        setBookingTarget({
+                                          key: targetKey,
+                                          date: dateKey,
+                                          cart: cartName,
+                                          start: slot.start,
+                                          end: slot.end,
+                                          period: slot.period,
+                                        });
+                                        setEditingReservation(null);
+                                        setBookingTeacher("");
+                                        setBookingTeacherProfileId(null);
+                                        setBookingClass("");
+                                        setBookingRoom("");
+                                        setBookingError("");
+                                      }}
+                                      className={`w-full rounded px-1 py-0.5 text-left ${
+                                        bookingTarget?.key === targetKey
+                                          ? "bg-[#eaf1f8] text-[#345779]"
+                                          : "text-slate-300 hover:bg-[#e8eff7] hover:text-[#345779]"
+                                      }`}
+                                    >
+                                      — <span className="sr-only">Reservar para professor</span>
+                                    </button>
                                   ) : (
                                     canTeacherBook && slot ? (
                                       <button
@@ -1611,45 +1704,7 @@ function QuickAccess({
                                   )
                                 ) : (
                                   row.reservations.map((reservation) => (
-                                    bookingTarget === targetKey &&
-                                    editingReservation?.id === reservation.id ? (
-                                      <QuickBookingForm
-                                        key={reservation.id}
-                                        cartName={cartName}
-                                        start={row.start}
-                                        period={period}
-                                        editing
-                                        teacher={bookingTeacher}
-                                        className={bookingClass}
-                                        room={bookingRoom}
-                                        saving={bookingSaving}
-                                        error={bookingError}
-                                        classOptions={bookingClassOptions(period)}
-                                        roomOptions={bookingRoomOptions(period)}
-                                        teacherSuggestions={teacherProfiles.map((profile) => profile.name)}
-                                        teacherSuggestionsError={teacherProfilesError}
-                                        onTeacherChange={changeBookingTeacher}
-                                        onTeacherSelect={(value) => selectBookingTeacher(value, period)}
-                                        onClassChange={(value) => changeBookingClass(value, period)}
-                                        onRoomChange={(value) => changeBookingRoom(value, period)}
-                                        onSubmit={() => void createReservation({
-                                          date: dateKey,
-                                          cart: cartName,
-                                          start: reservation.start,
-                                          end: reservation.end,
-                                          period: reservation.period,
-                                        })}
-                                        onCancel={() => {
-                                          setBookingTarget(null);
-                                          setEditingReservation(null);
-                                          setBookingTeacher("");
-                                          setBookingTeacherProfileId(null);
-                                          setBookingClass("");
-                                          setBookingRoom("");
-                                          setBookingError("");
-                                        }}
-                                      />
-                                    ) : <div
+                                    <div
                                       key={reservation.id}
                                       role={!readOnly ? "button" : undefined}
                                       tabIndex={!readOnly ? 0 : undefined}
