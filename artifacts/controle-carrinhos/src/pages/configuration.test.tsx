@@ -101,6 +101,19 @@ describe("configuration data maintenance", () => {
     fireEvent.submit(form);
   };
 
+  it("hides the deprecated Carrinho A transition scheduling setting", async () => {
+    render(<ConfigurationPage />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("toggle-teacher-spreadsheet")).toBeChecked(),
+    );
+    expect(screen.queryByText(
+      "Permitir agendar o Carrinho A nos horários de transição (11:50 e 12:00)",
+    )).not.toBeInTheDocument();
+    expect(screen.getByText("Exibir lembrete de movimentação sobre a tela em todo o projeto"))
+      .toBeInTheDocument();
+  });
+
   it("does not run maintenance when superadministrator verification fails", async () => {
     verifySuperAdminCredentials.mockRejectedValueOnce(new Error("Credenciais inválidas."));
     render(<ConfigurationPage />);

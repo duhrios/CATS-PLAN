@@ -41,13 +41,13 @@ describe("cart schedule transition settings", () => {
       fireEvent.click(screen.getByRole("button", { name: "Adicionar horário" }));
 
       expect(screen.getByRole("alert")).toHaveTextContent(
-        "Ative a opção de agendamento nos horários de transição",
+        "são bloqueados para o Carrinho A",
       );
       expect(updateCartSchedules).not.toHaveBeenCalled();
     },
   );
 
-  it("allows adding a Carrinho A transition slot when enabled", () => {
+  it("keeps Carrinho A transition slots blocked when legacy settings enable them", () => {
     useCampusData.mockReturnValue({
       carts: [{ name: "Carrinho A" }],
       cartSchedules: { "Carrinho A": defaultCartSchedules["Carrinho A"] },
@@ -68,19 +68,10 @@ describe("cart schedule transition settings", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Adicionar horário" }));
 
-    expect(updateCartSchedules).toHaveBeenCalledWith(
-      "Carrinho A",
-      expect.objectContaining({
-        weekdays: expect.objectContaining({
-          1: expect.objectContaining({
-            "Manhã": expect.arrayContaining([
-              expect.objectContaining({ start: "12:00", end: "12:45" }),
-            ]),
-          }),
-        }),
-      }),
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "são bloqueados para o Carrinho A",
     );
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(updateCartSchedules).not.toHaveBeenCalled();
   });
 
   it("blocks syncing a transition slot from another cart into Carrinho A when disabled", () => {
@@ -106,7 +97,7 @@ describe("cart schedule transition settings", () => {
     fireEvent.click(screen.getByRole("button", { name: /sincronizar horários/i }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Ative a opção de agendamento para continuar",
+      "Não é possível sincronizar horários de transição",
     );
     expect(syncCartSchedules).not.toHaveBeenCalled();
   });

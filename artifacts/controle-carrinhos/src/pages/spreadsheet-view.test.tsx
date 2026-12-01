@@ -380,6 +380,13 @@ describe("teacher spreadsheet view", () => {
     expect(teacherBookingPanel).toHaveAttribute("role", "dialog");
     expect(teacherBookingPanel).toHaveAttribute("aria-modal", "true");
     expect(teacherBookingPanel.parentElement?.parentElement).toBe(document.body);
+    expect(teacherBookingPanel.parentElement).toHaveClass(
+      "fixed",
+      "inset-0",
+      "items-center",
+      "justify-center",
+    );
+    expect(teacherBookingPanel).toHaveClass("max-w-3xl");
     expect(teacherBookingPanel).not.toHaveTextContent("Professor:");
     expect(teacherBookingPanel).not.toHaveTextContent("Opções limitadas ao seu perfil");
     expect(teacherBookingPanel).not.toHaveTextContent("Seu nome vem do seu acesso");

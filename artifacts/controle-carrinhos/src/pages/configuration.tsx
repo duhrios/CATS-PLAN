@@ -61,7 +61,7 @@ const spreadsheetSegment = (value: unknown) => {
 };
 
 export function ScheduleManagementPage() {
-  const { carts, cartSchedules, updateCartSchedules, syncCartSchedules, movementSettings } = useCampusData();
+  const { carts, cartSchedules, updateCartSchedules, syncCartSchedules } = useCampusData();
   const cartNames = useMemo(() => carts.length ? carts.map((cart) => cart.name) : Object.keys(cartSchedules), [carts, cartSchedules]);
   const [selectedCart, setSelectedCart] = useState<string>(cartNames[0] ?? "Carrinho A");
   const [period, setPeriod] = useState<"Manhã" | "Tarde">("Manhã");
@@ -114,9 +114,9 @@ export function ScheduleManagementPage() {
       cart: selectedCart,
       start,
       kind: "Aula",
-    }, movementSettings.allowCartATransitionScheduling === true)) {
+    })) {
       setScheduleError(
-        "O horário 11:50 ou 12:00 do Carrinho A está bloqueado. Ative a opção de agendamento nos horários de transição para adicioná-lo.",
+        "Os horários de transição (11:50 e 12:00) são bloqueados para o Carrinho A.",
       );
       return;
     }
@@ -152,7 +152,6 @@ export function ScheduleManagementPage() {
     if (!sources.length || !targets.length) return;
     if (
       targets.includes("Carrinho A") &&
-      movementSettings.allowCartATransitionScheduling !== true &&
       !sources.includes("Carrinho A")
     ) {
       const sourceSchedule = cartSchedules[sources[0]] ?? buildCartSchedule(sources[0]);
@@ -170,7 +169,7 @@ export function ScheduleManagementPage() {
         kind: "Aula",
       }))) {
         setSyncError(
-          "Não é possível sincronizar 11:50 ou 12:00 para o Carrinho A enquanto os horários de transição estiverem bloqueados. Ative a opção de agendamento para continuar.",
+          "Não é possível sincronizar horários de transição (11:50 e 12:00) para o Carrinho A.",
         );
         return;
       }
@@ -699,10 +698,6 @@ export function ConfigurationPage() {
         <label className="flex h-fit items-center gap-2 rounded-lg border border-[hsl(var(--border))] p-2 text-xs font-semibold sm:col-span-2">
           <input type="checkbox" checked={movementSettings.fullscreenReminderEnabled !== false} onChange={(event) => updateMovementSettings({ ...movementSettings, fullscreenReminderEnabled: event.target.checked })} className="h-4 w-4 accent-[hsl(var(--primary))]" />
           Exibir lembrete de movimentação sobre a tela em todo o projeto
-        </label>
-        <label className="flex h-fit items-center gap-2 rounded-lg border border-[hsl(var(--border))] p-2 text-xs font-semibold sm:col-span-2">
-          <input type="checkbox" checked={movementSettings.allowCartATransitionScheduling} onChange={(event) => updateMovementSettings({ ...movementSettings, allowCartATransitionScheduling: event.target.checked })} className="h-4 w-4 accent-[hsl(var(--primary))]" />
-          Permitir agendar o Carrinho A nos horários de transição (11:50 e 12:00)
         </label>
       </div>
     </SectionCard>

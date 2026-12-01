@@ -7,6 +7,7 @@ import {
   canCancelReservation,
   cartScheduleWeekdays,
   defaultCartSchedules,
+  defaultMovementSettings,
   findWifiRoom,
   hasFixedWifiCoverage,
   getCartScheduleForDate,
@@ -15,6 +16,7 @@ import {
   isSameDayReservationAllowed,
   isWeekdayISO,
   normalizeCartSchedules,
+  normalizeMovementSettings,
   useCampusData,
 } from './campus-data';
 import type { Cart } from './campus-data';
@@ -67,7 +69,7 @@ describe('Campus data core logic', () => {
     ]);
   });
 
-  it('keeps legacy schedules and provides the spreadsheet Friday afternoon hours', () => {
+  it('keeps legacy schedules while filtering Carrinho A transition hours', () => {
     const legacy = normalizeCartSchedules({
       'Carrinho A': {
         Manhã: [{ id: 'legacy-morning', start: '07:00', end: '07:45' }],
@@ -82,7 +84,6 @@ describe('Campus data core logic', () => {
       { id: 'legacy-afternoon', start: '13:00', end: '13:45', label: undefined },
     ]);
     expect(getCartScheduleForDate(legacy['Carrinho A'], '2026-10-09', 'Tarde').map(({ start, end }) => [start, end])).toEqual([
-      ['12:00', '12:45'],
       ['12:45', '13:25'],
       ['13:25', '14:05'],
       ['14:05', '15:05'],
@@ -90,6 +91,71 @@ describe('Campus data core logic', () => {
       ['15:45', '16:20'],
       ['16:20', '17:00'],
     ]);
+  });
+
+  it('removes Carrinho A transition slots from legacy and weekday schedules', () => {
+    const schedules = normalizeCartSchedules({
+      'Carrinho A': {
+        Manhã: [
+          { id: 'transition-morning', start: '11:50', end: '12:35' },
+          { id: 'regular-morning', start: '11:05', end: '11:50' },
+        ],
+        Tarde: [{ id: 'transition-afternoon', start: '12:00', end: '12:45' }],
+        weekdays: {
+          1: {
+            Manhã: [{ id: 'weekday-transition', start: '11:50', end: '12:35' }],
+          },
+        },
+      },
+      'Carrinho B': {
+        Manhã: [{ id: 'cart-b-morning', start: '11:50', end: '12:35' }],
+        Tarde: [{ id: 'cart-b-afternoon', start: '12:00', end: '12:45' }],
+      },
+    });
+
+    expect(schedules['Carrinho A']['Manhã'].map(({ start }) => start)).toEqual(['11:05']);
+    expect(schedules['Carrinho A']['Tarde']).toEqual([]);
+    expect(getCartScheduleForDate(schedules['Carrinho A'], '2026-10-05', 'Manhã')).toEqual([]);
+    expect(schedules['Carrinho B']['Manhã']).toHaveLength(1);
+    expect(schedules['Carrinho B']['Tarde']).toHaveLength(1);
+  });
+
+  it('forces transition scheduling off while preserving other legacy movement settings', () => {
+    expect(normalizeMovementSettings({
+      ...defaultMovementSettings,
+      allowCartATransitionScheduling: true,
+      alertIntervalMinutes: 15,
+    })).toEqual({
+      ...defaultMovementSettings,
+      allowCartATransitionScheduling: false,
+      alertIntervalMinutes: 15,
+    });
+  });
+
+  it('overrides a legacy enabled transition setting in storage and on updates', () => {
+    window.localStorage.setItem('controle-carrinhos-clean-default-v3', '1');
+    window.localStorage.setItem(
+      'controle-carrinhos-movement-settings',
+      JSON.stringify({
+        ...defaultMovementSettings,
+        allowCartATransitionScheduling: true,
+        alertIntervalMinutes: 15,
+      }),
+    );
+    const { result } = renderHook(() => useCampusData(), { wrapper });
+
+    expect(result.current.movementSettings.allowCartATransitionScheduling).toBe(false);
+    expect(result.current.movementSettings.alertIntervalMinutes).toBe(15);
+
+    act(() => result.current.updateMovementSettings({
+      ...result.current.movementSettings,
+      allowCartATransitionScheduling: true,
+      alertRepeat: 4,
+    }));
+
+    expect(result.current.movementSettings.allowCartATransitionScheduling).toBe(false);
+    expect(JSON.parse(window.localStorage.getItem('controle-carrinhos-movement-settings') ?? '{}'))
+      .toMatchObject({ allowCartATransitionScheduling: false, alertRepeat: 4 });
   });
 
   it('uses configured weekday overrides, including an intentionally empty period', () => {
@@ -348,11 +414,33 @@ describe('Campus data core logic', () => {
     const { result } = renderHook(() => useCampusData(), { wrapper });
 
     expect(result.current.carts).toHaveLength(initialCarts.length);
-    expect(result.current.cartSchedules["Carrinho A"]).toEqual(defaultCartSchedules["Carrinho A"]);
+    expect(result.current.cartSchedules["Carrinho A"])
+      .toEqual(normalizeCartSchedules(defaultCartSchedules)["Carrinho A"]);
     expect(result.current.cartSchedules["Carrinho A"]).not.toEqual(result.current.cartSchedules["Carrinho B"]);
     act(() => {
       expect(() => result.current.updateCartSchedules('Carrinho A', { Manhã: [], Tarde: [] })).not.toThrow();
     });
+  });
+
+  it('does not restore Carrinho A transition slots after schedule updates', () => {
+    const { result } = renderHook(() => useCampusData(), { wrapper });
+    const schedule = result.current.cartSchedules["Carrinho A"];
+
+    act(() => result.current.updateCartSchedules("Carrinho A", {
+      ...schedule,
+      "Manhã": [
+        ...schedule["Manhã"],
+        { id: "legacy-transition", start: "11:50", end: "12:35" },
+      ],
+    }));
+
+    expect(result.current.cartSchedules["Carrinho A"]["Manhã"])
+      .not.toContainEqual(expect.objectContaining({ start: "11:50" }));
+    const persistedSchedules = JSON.parse(
+      window.localStorage.getItem("controle-carrinhos-cart-schedules") ?? "{}",
+    );
+    expect(persistedSchedules["Carrinho A"]["Manhã"])
+      .not.toContainEqual(expect.objectContaining({ start: "11:50" }));
   });
 
   it('does not authenticate nonexistent teacher accounts', () => {
@@ -441,7 +529,8 @@ describe('Campus data core logic', () => {
 
     expect(result.current.carts).toHaveLength(initialCarts.length);
     expect(result.current.carts.find((cart) => cart.id === "a")?.unavailable).toBe(false);
-    expect(result.current.cartSchedules["Carrinho A"]).toEqual(defaultCartSchedules["Carrinho A"]);
+    expect(result.current.cartSchedules["Carrinho A"])
+      .toEqual(normalizeCartSchedules(defaultCartSchedules)["Carrinho A"]);
     expect(result.current.reservations).toHaveLength(0);
     expect(result.current.operatorAccounts).toHaveLength(0);
     expect(result.current.teacherAccounts).toHaveLength(0);

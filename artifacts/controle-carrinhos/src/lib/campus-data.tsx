@@ -281,7 +281,6 @@ export const defaultCartSchedules: Record<string, CartScheduleTemplate> = {
       { id: "a-manha-4", start: "09:35", end: "10:20" },
       { id: "a-manha-5", start: "10:20", end: "11:05" },
       { id: "a-manha-6", start: "11:05", end: "11:50" },
-      { id: "a-manha-7", start: "11:50", end: "12:45", label: "Faixa protegida para conflito entre turnos" },
     ],
     "Tarde": [
       { id: "a-tarde-1", start: "12:45", end: "13:30" },
@@ -291,7 +290,11 @@ export const defaultCartSchedules: Record<string, CartScheduleTemplate> = {
       { id: "a-tarde-5", start: "16:05", end: "16:50" },
       { id: "a-tarde-6", start: "16:50", end: "17:35" },
     ],
-    weekdays: { 5: { "Tarde": makeFridayAfternoonSchedule("a") } },
+    weekdays: {
+      5: {
+        "Tarde": makeFridayAfternoonSchedule("a").filter((slot) => slot.start !== "12:00"),
+      },
+    },
   },
   "Carrinho B": {
     "Manhã": [
@@ -360,15 +363,21 @@ export const buildCartSchedule = (cartName: string): CartScheduleTemplate => {
     };
   }
   return {
-    "Manhã": source["Manhã"].map((slot) => ({ ...slot, id: slot.id || `slot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })),
-    "Tarde": source["Tarde"].map((slot) => ({ ...slot, id: slot.id || `slot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })),
+    "Manhã": filterCartATransitionSlots(
+      cartName,
+      source["Manhã"].map((slot) => ({ ...slot, id: slot.id || `slot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })),
+    ),
+    "Tarde": filterCartATransitionSlots(
+      cartName,
+      source["Tarde"].map((slot) => ({ ...slot, id: slot.id || `slot-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` })),
+    ),
     weekdays: Object.fromEntries(
       Object.entries(source.weekdays ?? {}).map(([weekday, periods]) => [
         weekday,
         Object.fromEntries(
           Object.entries(periods ?? {}).map(([period, slots]) => [
             period,
-            (slots ?? []).map((slot) => ({ ...slot })),
+            filterCartATransitionSlots(cartName, (slots ?? []).map((slot) => ({ ...slot }))),
           ]),
         ),
       ]),
@@ -383,16 +392,16 @@ export const normalizeCartSchedules = (value: unknown): Record<string, CartSched
   Object.entries(entries).forEach(([cartName, scheduleValue]) => {
     if (!scheduleValue || typeof scheduleValue !== "object") return;
     const schedule = scheduleValue as Record<string, unknown>;
-    const morning = Array.isArray(schedule["Manhã"] ?? schedule.Manha)
+    const morning = filterCartATransitionSlots(cartName, Array.isArray(schedule["Manhã"] ?? schedule.Manha)
       ? ((schedule["Manhã"] ?? schedule.Manha) as Array<Partial<CartScheduleSlot>>) 
           .map((slot) => normalizeScheduleSlot(slot))
           .filter((slot): slot is CartScheduleSlot => slot !== null)
-      : [];
-    const afternoon = Array.isArray(schedule["Tarde"] ?? schedule.Tarde)
+      : []);
+    const afternoon = filterCartATransitionSlots(cartName, Array.isArray(schedule["Tarde"] ?? schedule.Tarde)
       ? ((schedule["Tarde"] ?? schedule.Tarde) as Array<Partial<CartScheduleSlot>>) 
           .map((slot) => normalizeScheduleSlot(slot))
           .filter((slot): slot is CartScheduleSlot => slot !== null)
-      : [];
+      : []);
     const weekdays: NonNullable<CartScheduleTemplate["weekdays"]> = {};
     if (schedule.weekdays && typeof schedule.weekdays === "object") {
       Object.entries(schedule.weekdays as Record<string, unknown>).forEach(([weekdayKey, dayValue]) => {
@@ -403,9 +412,12 @@ export const normalizeCartSchedules = (value: unknown): Record<string, CartSched
         (["Manhã", "Tarde"] as const).forEach((period) => {
           const slots = day[period];
           if (Array.isArray(slots)) {
-            dayPeriods[period] = slots
-              .map((slot) => normalizeScheduleSlot(slot as Partial<CartScheduleSlot>))
-              .filter((slot): slot is CartScheduleSlot => slot !== null);
+            dayPeriods[period] = filterCartATransitionSlots(
+              cartName,
+              slots
+                .map((slot) => normalizeScheduleSlot(slot as Partial<CartScheduleSlot>))
+                .filter((slot): slot is CartScheduleSlot => slot !== null),
+            );
           }
         });
         weekdays[weekday as CartScheduleWeekday] = dayPeriods;
@@ -414,7 +426,10 @@ export const normalizeCartSchedules = (value: unknown): Record<string, CartSched
     if (!Array.isArray(weekdays[5]?.Tarde)) {
       weekdays[5] = {
         ...weekdays[5],
-        Tarde: makeFridayAfternoonSchedule(cartName.replace(/\W+/g, "-").toLowerCase() || "cart"),
+        Tarde: filterCartATransitionSlots(
+          cartName,
+          makeFridayAfternoonSchedule(cartName.replace(/\W+/g, "-").toLowerCase() || "cart"),
+        ),
       };
     }
     if (morning.length || afternoon.length || Object.keys(weekdays).length) {
@@ -447,6 +462,17 @@ export const isCartTransitionConflict = (
   (reservation.start === "11:50" || reservation.start === "12:00") &&
   reservation.cart === "Carrinho A" &&
   !allowCartA;
+
+const filterCartATransitionSlots = <T extends Pick<CartScheduleSlot, "start">>(
+  cartName: string,
+  slots: T[],
+): T[] => cartName === "Carrinho A"
+  ? slots.filter((slot) => !isCartTransitionConflict({
+      cart: cartName,
+      start: slot.start,
+      kind: "Aula",
+    }))
+  : slots;
 
 const teacherStorageKey = "controle-carrinhos-teacher";
 const reservationStorageKey = "controle-carrinhos-reservations";
@@ -898,6 +924,14 @@ export const defaultMovementSettings: MovementSettings = {
   fullscreenReminderEnabled: true,
 };
 
+export const normalizeMovementSettings = (
+  settings: Partial<MovementSettings> = {},
+): MovementSettings => ({
+  ...defaultMovementSettings,
+  ...settings,
+  allowCartATransitionScheduling: false,
+});
+
 function readStorage<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
   try {
@@ -1308,13 +1342,10 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
     };
   }, []);
   const [movementSettings, setMovementSettings] = useState<MovementSettings>(() =>
-    ({
-      ...defaultMovementSettings,
-      ...readStorage<Partial<MovementSettings>>(
-        movementSettingsStorageKey,
-        {},
-      ),
-    }),
+    normalizeMovementSettings(readStorage<Partial<MovementSettings>>(
+      movementSettingsStorageKey,
+      {},
+    )),
   );
   const [operationalStateSyncError, setOperationalStateSyncError] = useState<string | null>(null);
   const operationalStateReadyRef = useRef(false);
@@ -1358,6 +1389,16 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
         mergedState[wifiRoomsStorageKey] = [];
         mergedState[movementsStorageKey] = [];
       }
+      const mergedMovementSettings = mergedState[movementSettingsStorageKey];
+      if (
+        mergedMovementSettings &&
+        typeof mergedMovementSettings === "object" &&
+        !Array.isArray(mergedMovementSettings)
+      ) {
+        mergedState[movementSettingsStorageKey] = normalizeMovementSettings(
+          mergedMovementSettings as Partial<MovementSettings>,
+        );
+      }
       operationalStateCurrentRef.current = mergedState;
       for (const key of operationalStateStorageKeys) {
         const value = mergedState[key];
@@ -1375,11 +1416,11 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
           movementsRef.current = nextMovements;
           setMovements(nextMovements);
         } else if (key === movementSettingsStorageKey && typeof value === "object" && !Array.isArray(value) && value !== null) {
-          setMovementSettings({ ...defaultMovementSettings, ...value as Partial<MovementSettings> });
+          setMovementSettings(normalizeMovementSettings(value as Partial<MovementSettings>));
         } else if (key === "controle-carrinhos-campus-settings" && typeof value === "object" && !Array.isArray(value) && value !== null) {
           setCampusSettings(normalizeCampusSettings(value as Partial<CampusSettings>));
         }
-        window.localStorage.setItem(key, JSON.stringify(value));
+        window.localStorage.setItem(key, JSON.stringify(mergedState[key]));
       }
       operationalStateSyncedStateRef.current = syncedState;
       operationalStateSyncedSignatureRef.current = JSON.stringify(syncedState);
@@ -1866,8 +1907,9 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
     persistMovements([...currentMovements.filter((item) => item.reservationId !== reservationId), nextItem]);
   };
   const updateMovementSettings = (settings: MovementSettings) => {
-    setMovementSettings(settings);
-    window.localStorage.setItem(movementSettingsStorageKey, JSON.stringify(settings));
+    const normalized = normalizeMovementSettings(settings);
+    setMovementSettings(normalized);
+    window.localStorage.setItem(movementSettingsStorageKey, JSON.stringify(normalized));
   };
   const updateCampusSettings = (settings: CampusSettings) => {
     const next = { ...defaultCampusSettings, ...settings, reservationLimit: Math.max(1, settings.reservationLimit) };
