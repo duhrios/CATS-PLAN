@@ -310,6 +310,10 @@ const isInteractiveTarget = (target: EventTarget | null) =>
   target instanceof Element &&
   Boolean(target.closest("button, input, select, textarea, a, [contenteditable='true']"));
 
+const quickDayColumnWidth = 670;
+const quickDayColumnEditWidth = 760;
+const quickDayColumnGap = 1;
+
 function QuickBookingForm({
   cartName,
   start,
@@ -695,7 +699,25 @@ function QuickAccess({
   const topWeekScrollRef = useRef<HTMLDivElement>(null);
   const weekScrollRef = useRef<HTMLDivElement>(null);
   const appliedFocusRequestRef = useRef<number | null>(null);
-  const weekGridWidth = dates.length * 760 + Math.max(0, dates.length - 1);
+  const activeBookingDate = bookingTarget?.slice(0, 10);
+  const dayColumnWidths = useMemo(
+    () => dates.map((date) =>
+      formatDateKey(date) === activeBookingDate
+        ? quickDayColumnEditWidth
+        : quickDayColumnWidth,
+    ),
+    [activeBookingDate, dates],
+  );
+  const dayColumnOffsets = useMemo(() => {
+    let offset = 0;
+    return dayColumnWidths.map((width) => {
+      const currentOffset = offset;
+      offset += width + quickDayColumnGap;
+      return currentOffset;
+    });
+  }, [dayColumnWidths]);
+  const weekGridWidth = dayColumnWidths.reduce((total, width) => total + width, 0) +
+    Math.max(0, dayColumnWidths.length - 1) * quickDayColumnGap;
   const syncWeekScroll = (source: "top" | "bottom") => {
     const sourceElement = source === "top" ? topWeekScrollRef.current : weekScrollRef.current;
     const target = source === "top" ? weekScrollRef.current : topWeekScrollRef.current;
@@ -714,7 +736,7 @@ function QuickAccess({
     );
     if (targetIndex < 0) return;
     const scrollToDate = () => {
-      const left = targetIndex * 760;
+      const left = dayColumnOffsets[targetIndex] ?? 0;
       if (weekScrollRef.current) weekScrollRef.current.scrollLeft = left;
       if (topWeekScrollRef.current) topWeekScrollRef.current.scrollLeft = left;
       appliedFocusRequestRef.current = focusRequest.id;
@@ -725,7 +747,7 @@ function QuickAccess({
       if (window.cancelAnimationFrame) window.cancelAnimationFrame(frame);
       else window.clearTimeout(frame);
     };
-  }, [dates, focusRequest]);
+  }, [dates, dayColumnOffsets, focusRequest]);
   const createReservation = async (
     target: { date: string; cart: string; start: string; end: string; period: "Manhã" | "Tarde" },
   ) => {
@@ -1320,7 +1342,7 @@ function QuickAccess({
           className="grid gap-px bg-[#a9b7c8]"
           style={{
             width: `${weekGridWidth}px`,
-            gridTemplateColumns: `repeat(${dates.length}, 760px)`,
+            gridTemplateColumns: dayColumnWidths.map((width) => `${width}px`).join(" "),
           }}
           data-testid="quick-week-grid"
         >
@@ -1342,7 +1364,7 @@ function QuickAccess({
                   </span>
                 </header>
                 <div
-                  className="grid min-w-[740px] grid-cols-3 gap-1.5 p-2"
+                  className="grid min-w-0 grid-cols-3 gap-1.5 p-2"
                   data-testid="quick-day-grid"
                 >
                   {cartNames.map((cartName, cartIndex) => {

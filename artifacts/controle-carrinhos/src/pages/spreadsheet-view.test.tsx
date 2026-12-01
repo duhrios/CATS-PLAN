@@ -152,13 +152,13 @@ describe("teacher spreadsheet view", () => {
 
     expect(screen.getByLabelText("Escolher semana pela data")).toHaveValue("2026-11-25");
     await waitFor(() => {
-      expect(screen.getByTestId("quick-week-scroll-container").scrollLeft).toBe(1520);
+      expect(screen.getByTestId("quick-week-scroll-container").scrollLeft).toBe(1342);
     });
     const scrollContainer = screen.getByTestId("quick-week-scroll-container");
     scrollContainer.scrollLeft = 0;
     fireEvent.scroll(scrollContainer);
     fireEvent.click(screen.getByRole("button", { name: "Hoje" }));
-    await waitFor(() => expect(scrollContainer.scrollLeft).toBe(1520));
+    await waitFor(() => expect(scrollContainer.scrollLeft).toBe(1342));
   });
 
   it("counts reservations marked complete as completed instead of pending movement", () => {
@@ -277,7 +277,7 @@ describe("teacher spreadsheet view", () => {
     const todayKey = formatDateKey(new Date("2026-11-25T12:00:00"));
     const today = await screen.findByTestId(`quick-day-${todayKey}`);
     const scrollContainer = screen.getByTestId("quick-week-scroll-container");
-    await waitFor(() => expect(scrollContainer.scrollLeft).toBe(1520));
+    await waitFor(() => expect(scrollContainer.scrollLeft).toBe(1342));
     scrollContainer.scrollLeft = 760;
 
     fireEvent.click(within(today).getByRole("button", {
@@ -568,19 +568,20 @@ describe("teacher spreadsheet view", () => {
     expect(quickWeekScroll).toContainElement(screen.getByTestId("quick-week-grid"));
     const quickWeekGrid = screen.getByTestId("quick-week-grid");
     const visibleDays = quickWeekGrid.querySelectorAll('article[data-testid^="quick-day-"]').length;
-    const gridWidth = visibleDays * 760 + Math.max(0, visibleDays - 1);
+    const baseColumns = Array(visibleDays).fill("670px");
+    const gridWidth = visibleDays * 670 + Math.max(0, visibleDays - 1);
     expect(quickWeekGrid.style.width).toBe(`${gridWidth}px`);
     expect(quickWeekGrid.style.gridTemplateColumns)
-      .toBe(`repeat(${visibleDays}, 760px)`);
+      .toBe(baseColumns.join(" "));
     expect(screen.getByTestId("quick-week-scroll-spacer").style.width)
       .toBe(`${gridWidth + 2}px`);
     expect(screen.getAllByTestId("quick-day-grid")[0].className)
-      .toContain("min-w-[740px]");
+      .toContain("min-w-0");
     expect(screen.getAllByTestId("quick-time-grid")[0].className)
       .toContain("grid-cols-[96px_minmax(0,1fr)]");
 
     const weekdayIndex = (new Date().getDay() + 6) % 7;
-    const initialFocusLeft = weekdayIndex < 5 ? weekdayIndex * 760 : 0;
+    const initialFocusLeft = weekdayIndex < 5 ? weekdayIndex * 671 : 0;
     await waitFor(() => expect(quickWeekScroll.scrollLeft).toBe(initialFocusLeft));
     quickWeekTopScroll.scrollLeft = 320;
     fireEvent.scroll(quickWeekTopScroll);
@@ -1307,12 +1308,26 @@ describe("teacher spreadsheet view", () => {
     const monday = formatDateKey(getMondayOfWeek(new Date()));
 
     render(<SpreadsheetViewPage />);
+    const grid = screen.getByTestId("quick-week-grid");
+    const visibleDays = grid.querySelectorAll('article[data-testid^="quick-day-"]').length;
+    const baseColumns = Array(visibleDays).fill("670px").join(" ");
+    const baseGridWidth = visibleDays * 670 + Math.max(0, visibleDays - 1);
+    const spacer = screen.getByTestId("quick-week-scroll-spacer");
+    expect(grid.style.width).toBe(`${baseGridWidth}px`);
     fireEvent.click((await screen.findAllByRole("button", {
       name: "Reservar horário 07:00 para Carrinho A",
     }))[0]);
+    const editGridWidth = baseGridWidth + 90;
+    expect(grid.style.gridTemplateColumns)
+      .toBe(["760px", ...Array(Math.max(0, visibleDays - 1)).fill("670px")].join(" "));
+    expect(grid.style.width).toBe(`${editGridWidth}px`);
+    expect(spacer.style.width).toBe(`${editGridWidth + 2}px`);
     fireEvent.change(screen.getByLabelText("Nome do professor"), {
       target: { value: "  Ana   Souza " },
     });
+    expect(grid.style.gridTemplateColumns)
+      .toBe(["760px", ...Array(Math.max(0, visibleDays - 1)).fill("670px")].join(" "));
+    expect(grid.style.width).toBe(`${editGridWidth}px`);
     fireEvent.change(screen.getByLabelText("Ano ou série"), {
       target: { value: "  3º ano B " },
     });
@@ -1333,6 +1348,11 @@ describe("teacher spreadsheet view", () => {
     expect(loadSharedReservations).toHaveBeenCalled();
     expect(replaceReservations).toHaveBeenCalledWith([]);
     expect(screen.queryByLabelText("Nome do professor")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(grid.style.gridTemplateColumns).toBe(baseColumns);
+      expect(grid.style.width).toBe(`${baseGridWidth}px`);
+      expect(spacer.style.width).toBe(`${baseGridWidth + 2}px`);
+    });
   });
 
   it.each([
