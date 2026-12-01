@@ -496,6 +496,41 @@ describe('Campus data core logic', () => {
     )).toEqual([]);
   });
 
+  it("assigns distinct IDs to Wi-Fi points created during the same millisecond", () => {
+    const { result } = renderHook(() => useCampusData(), { wrapper });
+    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(1234);
+    let firstId = "";
+    let secondId = "";
+
+    act(() => {
+      firstId = result.current.addWifiPoint({
+        name: "Ponto 1",
+        point: "AP-01",
+        type: "Ponto fixo",
+        location: "Sala 01",
+        assignedRoom: "Sala 01",
+        status: "Disponível",
+      });
+    });
+    act(() => {
+      secondId = result.current.addWifiPoint({
+        name: "Ponto 2",
+        point: "AP-02",
+        type: "Ponto fixo",
+        location: "Sala 02",
+        assignedRoom: "Sala 02",
+        status: "Disponível",
+      });
+    });
+    nowSpy.mockRestore();
+
+    expect(firstId).not.toBe(secondId);
+    expect(result.current.wifiPoints.map((point) => point.id)).toEqual([
+      firstId,
+      secondId,
+    ]);
+  });
+
   it('allows teachers to cancel only at least 24 hours before the class', () => {
     const reservation = {
       date: '2026-09-25',

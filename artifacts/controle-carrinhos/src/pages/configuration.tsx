@@ -6,6 +6,7 @@ import {
   cartScheduleWeekdays,
   getCartScheduleForWeekday,
   hasCartScheduleWeekdayOverride,
+  isCartTransitionConflict,
   segments,
   useCampusData,
   type CartScheduleTemplate,
@@ -60,13 +61,15 @@ const spreadsheetSegment = (value: unknown) => {
 };
 
 export function ScheduleManagementPage() {
-  const { carts, cartSchedules, updateCartSchedules, syncCartSchedules } = useCampusData();
+  const { carts, cartSchedules, updateCartSchedules, syncCartSchedules, movementSettings } = useCampusData();
   const cartNames = useMemo(() => carts.length ? carts.map((cart) => cart.name) : Object.keys(cartSchedules), [carts, cartSchedules]);
   const [selectedCart, setSelectedCart] = useState<string>(cartNames[0] ?? "Carrinho A");
   const [period, setPeriod] = useState<"Manhã" | "Tarde">("Manhã");
   const [weekday, setWeekday] = useState<CartScheduleWeekday>(1);
   const [draft, setDraft] = useState({ start: "07:00", end: "07:45", label: "" });
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [scheduleError, setScheduleError] = useState("");
+  const [syncError, setSyncError] = useState("");
   const [syncSource, setSyncSource] = useState<Record<string, boolean>>({});
   const [syncTarget, setSyncTarget] = useState<Record<string, boolean>>({});
   const resetEditor = () => {
@@ -107,12 +110,23 @@ export function ScheduleManagementPage() {
     const start = draft.start;
     const end = draft.end;
     if (!start || !end || start >= end) return;
+    if (isCartTransitionConflict({
+      cart: selectedCart,
+      start,
+      kind: "Aula",
+    }, movementSettings.allowCartATransitionScheduling === true)) {
+      setScheduleError(
+        "O horário 11:50 ou 12:00 do Carrinho A está bloqueado. Ative a opção de agendamento nos horários de transição para adicioná-lo.",
+      );
+      return;
+    }
     const nextSlots = editingId
       ? currentSlots.map((slot) =>
           slot.id === editingId ? { ...slot, start, end, label: draft.label.trim() || undefined } : slot,
         )
       : [...currentSlots, { id: `slot-${Date.now()}`, start, end, label: draft.label.trim() || undefined }];
     updateWeekdaySlots(nextSlots);
+    setScheduleError("");
     setDraft({ start: "07:00", end: "07:45", label: "" });
     setEditingId(null);
   };
@@ -136,7 +150,33 @@ export function ScheduleManagementPage() {
     const sources = cartNames.filter((name) => syncSource[name]);
     const targets = cartNames.filter((name) => syncTarget[name]);
     if (!sources.length || !targets.length) return;
+    if (
+      targets.includes("Carrinho A") &&
+      movementSettings.allowCartATransitionScheduling !== true &&
+      !sources.includes("Carrinho A")
+    ) {
+      const sourceSchedule = cartSchedules[sources[0]] ?? buildCartSchedule(sources[0]);
+      const sourceSlots = [
+        ...sourceSchedule["Manhã"],
+        ...sourceSchedule["Tarde"],
+        ...Object.values(sourceSchedule.weekdays ?? {}).flatMap((periods) => [
+          ...(periods?.["Manhã"] ?? []),
+          ...(periods?.["Tarde"] ?? []),
+        ]),
+      ];
+      if (sourceSlots.some((slot) => isCartTransitionConflict({
+        cart: "Carrinho A",
+        start: slot.start,
+        kind: "Aula",
+      }))) {
+        setSyncError(
+          "Não é possível sincronizar 11:50 ou 12:00 para o Carrinho A enquanto os horários de transição estiverem bloqueados. Ative a opção de agendamento para continuar.",
+        );
+        return;
+      }
+    }
     syncCartSchedules(sources, targets);
+    setSyncError("");
   };
 
   const toggleAll = (kind: "source" | "target", checked: boolean) => {
@@ -239,6 +279,11 @@ export function ScheduleManagementPage() {
                   <input value={draft.label} onChange={(event) => setDraft((current) => ({ ...current, label: event.target.value }))} placeholder="Opcional" className={`${inputClass} mt-1 h-10`} />
                 </label>
               </div>
+              {scheduleError && (
+                <p role="alert" className="mt-3 rounded-lg bg-[hsl(var(--destructive)/.1)] p-3 text-xs font-semibold text-[hsl(var(--destructive))]">
+                  {scheduleError}
+                </p>
+              )}
               <div className="mt-4 flex justify-end gap-2">
                 {editingId && <Button type="button" variant="ghost" onClick={resetEditor}>Cancelar</Button>}
                 <Button type="button" onClick={handleSave}>
@@ -285,6 +330,11 @@ export function ScheduleManagementPage() {
           <div className="flex justify-end">
             <Button type="button" variant="secondary" onClick={handleSync}><span className="inline-flex items-center gap-2"><Clock3 size={14} /> Sincronizar horários</span></Button>
           </div>
+          {syncError && (
+            <p role="alert" className="rounded-lg bg-[hsl(var(--destructive)/.1)] p-3 text-xs font-semibold text-[hsl(var(--destructive))]">
+              {syncError}
+            </p>
+          )}
         </div>
       </SectionCard>
 

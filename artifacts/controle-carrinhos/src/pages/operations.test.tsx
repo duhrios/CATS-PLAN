@@ -5,6 +5,7 @@ import { todayISO } from "@/components/app-ui";
 import {
   CartsPage,
   HistoryPage,
+  OverviewPage,
   ReservationModal,
   ReservationsPage,
   WifiPage,
@@ -95,6 +96,30 @@ describe("reservation calendar visibility", () => {
     },
   );
 
+  it("keeps a calendar-selected tomorrow on tomorrow instead of shifting it to today", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 10, 30, 12));
+    try {
+      render(
+        <Router>
+          <ReservationsPage mode="admin" />
+        </Router>,
+      );
+
+      const decemberFirst = screen.getByRole("button", {
+        name: /terça-feira, 1 de dezembro de 2026/,
+      });
+      fireEvent.click(decemberFirst);
+
+      expect(screen.getByText(/^Dia selecionado:/)).toHaveTextContent("01 de dez");
+      expect(screen.getByRole("button", {
+        name: /terça-feira, 1 de dezembro de 2026/,
+      })).toHaveAttribute("data-selected-single", "true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not open reservation creation from a direct URL for TI", () => {
     window.history.replaceState({}, "", "/reservas?nova=1");
 
@@ -106,6 +131,59 @@ describe("reservation calendar visibility", () => {
 
     expect(screen.queryByTestId("form-reservation")).not.toBeInTheDocument();
     expect(screen.queryByTestId("button-new-reservation")).not.toBeInTheDocument();
+  });
+});
+
+describe("daily overview movement status", () => {
+  it("shows completed movements as complete and releases their cart capacity", () => {
+    useCampusData.mockReturnValue({
+      adminAccounts: [],
+      operatorAccounts: [],
+      carts: [{
+        id: "cart-a",
+        name: "Carrinho A",
+        total: 30,
+        available: 30,
+        unavailable: false,
+        unavailableUnits: [],
+        reservedUnits: [],
+      }],
+      reservations: [{
+        id: 17,
+        teacher: "Ana Souza",
+        segment: "Fundamental 2",
+        subject: "Ciências",
+        className: "8º TA",
+        room: "Sala 46",
+        period: "Tarde",
+        date: todayISO(),
+        start: "00:00",
+        end: "23:59",
+        cart: "Carrinho A",
+        status: "Aguardando",
+        kind: "Aula",
+        quantity: 1,
+      }],
+      movements: [{
+        reservationId: 17,
+        status: "Concluído",
+        updatedAt: new Date().toISOString(),
+        notReceived: false,
+        autoCompleted: false,
+        requestCount: 0,
+      }],
+      campusSettings: {},
+    });
+
+    render(
+      <Router>
+        <OverviewPage />
+      </Router>,
+    );
+
+    expect(screen.getByTestId("row-timeline-0000")).toHaveTextContent("Concluído");
+    expect(screen.getByTestId("metric-reservas-hoje")).toHaveTextContent("0 pendentes");
+    expect(screen.getByTestId("metric-chromebooks-prontos")).toHaveTextContent("30 / 30");
   });
 });
 

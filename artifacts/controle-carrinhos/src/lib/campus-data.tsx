@@ -2369,7 +2369,9 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
     }
   };
   const addWifiPoint = (point: Omit<WifiPoint, "id">) => {
-    const id = `wifi-${Date.now()}`;
+    const uniqueId = globalThis.crypto?.randomUUID?.() ??
+      `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    const id = `wifi-${uniqueId}`;
     persistWifiPoints([...wifiPoints, { ...point, id }]);
     return id;
   };

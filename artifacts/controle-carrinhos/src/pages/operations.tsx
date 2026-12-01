@@ -86,7 +86,10 @@ import {
 } from "@/lib/teacher-accounts";
 
 const isoToDate = (value: string) => new Date(`${value}T12:00:00`);
-const dateToISO = (value: Date) => value.toISOString().slice(0, 10);
+const dateToISO = (value: Date) => {
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+};
 const reservationConflictDetails = (reservations: Reservation[]) => {
   const conflicts: Array<{ reservation: Reservation; other: Reservation }> = [];
   reservations.forEach((reservation) =>
@@ -192,7 +195,14 @@ function ProgressBar({
 }
 
 export function OverviewPage() {
-  const { adminAccounts, operatorAccounts, carts, reservations, campusSettings } = useCampusData();
+  const {
+    adminAccounts,
+    operatorAccounts,
+    carts,
+    reservations,
+    movements,
+    campusSettings,
+  } = useCampusData();
   const storedAdminName = typeof window !== "undefined"
     ? window.localStorage.getItem("controle-carrinhos-admin-name")
     : null;
@@ -213,6 +223,10 @@ export function OverviewPage() {
     const timer = window.setInterval(() => setCurrentTime(new Date()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
+  const movementByReservationId = useMemo(
+    () => new Map(movements.map((movement) => [movement.reservationId, movement])),
+    [movements],
+  );
   const liveCartAvailability = useMemo(() => {
     const today = todayISO();
     const time = currentTime.toTimeString().slice(0, 5);
@@ -226,6 +240,7 @@ export function OverviewPage() {
             reservation.date === today &&
             reservation.cart === cart.name &&
             reservation.status !== "Concluída" &&
+            movementByReservationId.get(reservation.id)?.status !== "Concluído" &&
             reservation.start <= time &&
             time < reservation.end,
           )
@@ -239,7 +254,7 @@ export function OverviewPage() {
       },
       { total: 0, available: 0, inUse: 0, unavailable: 0 },
     );
-  }, [carts, reservations, currentTime]);
+  }, [carts, reservations, movementByReservationId, currentTime]);
   const overviewConflicts = useMemo(
     () => reservationConflictDetails(reservations),
     [reservations],
@@ -333,7 +348,10 @@ export function OverviewPage() {
         <Metric
           label="Reservas hoje"
           value={String(todayReservations.length)}
-          detail={`${todayReservations.filter((reservation) => reservation.status !== "Concluída").length} pendentes`}
+          detail={`${todayReservations.filter((reservation) =>
+            reservation.status !== "Concluída" &&
+            movementByReservationId.get(reservation.id)?.status !== "Concluído",
+          ).length} pendentes`}
           icon={CalendarDays}
           tone="teal"
           href="/reservas?hoje=1"
@@ -417,7 +435,10 @@ export function OverviewPage() {
                 <div className="hidden text-right sm:block">
                   <p className="text-xs font-semibold">{reservation.cart}</p>
                   <p className="mt-0.5 text-[11px] text-[hsl(var(--muted-foreground))]">
-                    {hasConflict ? "Conflito" : reservation.status}
+                    {hasConflict
+                      ? "Conflito"
+                      : movementByReservationId.get(reservation.id)?.status ??
+                        reservation.status}
                   </p>
                 </div>
                 <ChevronRight
