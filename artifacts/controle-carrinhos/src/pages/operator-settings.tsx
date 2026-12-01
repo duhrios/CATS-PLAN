@@ -34,6 +34,7 @@ export function OperatorSettingsPage({
     useState<OperatorSettings>(readOperatorSettings);
   const [toneUploadError, setToneUploadError] = useState("");
   const [isTestingAlert, setIsTestingAlert] = useState(false);
+  const [isTestingScreen, setIsTestingScreen] = useState(false);
   const toneFileInputRef = useRef<HTMLInputElement>(null);
   const testAlertStopRef = useRef<(() => void) | null>(null);
   const testAlertTimeoutRef = useRef<number | null>(null);
@@ -134,7 +135,7 @@ export function OperatorSettingsPage({
               variant="secondary"
               onClick={testAlert}
             >
-              <Volume2 size={15} /> Testar aviso
+              <Volume2 size={15} /> Testar som
             </Button>
           }
         />
@@ -153,7 +154,16 @@ export function OperatorSettingsPage({
                 className="flex-1"
                 onClick={testAlert}
               >
-                <Volume2 size={15} /> Testar aviso
+                <Volume2 size={15} /> Testar som
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                className="flex-1"
+                onClick={() => setIsTestingScreen(true)}
+                data-testid="button-test-alarm-screen"
+              >
+                <Bell size={15} /> Testar Tela
               </Button>
               <Button
                 size="sm"
@@ -370,6 +380,79 @@ export function OperatorSettingsPage({
           </p>
         </div>
       </SectionCard>
+      {embedded && isTestingScreen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="operator-alarm-preview-title"
+            aria-describedby="operator-alarm-preview-description"
+            data-testid="operator-alarm-preview"
+            className="max-h-[min(90vh,760px)] w-full max-w-xl overflow-y-auto rounded-[28px] border border-[#d7e4f6] bg-[linear-gradient(135deg,#eaf3ff_0%,#dfeeff_28%,#ffffff_100%)] p-5 text-slate-800 shadow-[0_28px_90px_rgba(4,20,45,0.45)] sm:p-7"
+          >
+            <div className="text-center">
+              <p className="font-data text-4xl font-semibold tracking-tight text-[#0f2340]">
+                {new Date().toLocaleTimeString("pt-BR", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  second: "2-digit",
+                })}
+              </p>
+              <h2
+                id="operator-alarm-preview-title"
+                className="mt-2 text-2xl font-black text-[#0f2340]"
+              >
+                Alarme de movimentação
+              </h2>
+              <p
+                id="operator-alarm-preview-description"
+                className="mt-1 text-sm text-slate-600"
+              >
+                Prévia de tela. Nenhuma movimentação será registrada.
+              </p>
+            </div>
+            <div className="mt-5 rounded-[22px] border border-[#bfd6f6] bg-white p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#8a6b1d]">
+                Agendamento
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <p className="text-xl font-black tracking-[-0.04em] text-[#102b4d]">
+                  10:20–11:05
+                </p>
+                <span className="rounded-full border border-[#f0b400] bg-[linear-gradient(135deg,#fff3a6_0%,#ffd84d_100%)] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#684900]">
+                  Carrinho A
+                </span>
+              </div>
+              <p className="mt-1 text-base font-semibold text-slate-800">
+                7º ano A
+              </p>
+              <p className="mt-1 text-sm font-medium text-slate-700">
+                Sala 12 · Professora Ana
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Movimentar como <strong>Operador de teste</strong>
+              </p>
+            </div>
+            <div className="mt-4 flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                className="min-h-11 flex-1"
+                onClick={() => setIsTestingScreen(false)}
+              >
+                OK
+              </Button>
+              <Button
+                size="sm"
+                className="min-h-11 flex-1"
+                onClick={() => setIsTestingScreen(false)}
+              >
+                Movimentar
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

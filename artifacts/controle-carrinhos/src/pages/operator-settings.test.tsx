@@ -134,8 +134,35 @@ describe("operator custom tone settings", () => {
     render(<OperatorSettingsPage embedded />);
 
     expect(screen.getByText("Lembretes de movimentação")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /testar aviso/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /testar som/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Testar Tela" })).toBeInTheDocument();
     expect(screen.getByTestId("button-cancel-test-alert")).toBeDisabled();
+  });
+
+  it("previews the movement alarm screen without playing sound or registering movement", () => {
+    render(<OperatorSettingsPage embedded />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Testar Tela" }));
+
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(
+      "Prévia de tela. Nenhuma movimentação será registrada.",
+    );
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Carrinho A");
+    expect(playOperatorAlert).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Movimentar" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(playOperatorAlert).not.toHaveBeenCalled();
+  });
+
+  it("keeps the sound test separate from the screen preview", () => {
+    render(<OperatorSettingsPage embedded />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Testar som" }));
+
+    expect(playOperatorAlert).toHaveBeenCalledWith(baseSettings, 2);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
   it("stops a test alert when cancel is clicked", () => {
@@ -143,7 +170,7 @@ describe("operator custom tone settings", () => {
     playOperatorAlert.mockReturnValue(stopAlert);
     render(<OperatorSettingsPage embedded />);
 
-    fireEvent.click(screen.getByRole("button", { name: /testar aviso/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Testar som" }));
     const cancelButton = screen.getByTestId("button-cancel-test-alert");
     expect(cancelButton).toBeEnabled();
 
