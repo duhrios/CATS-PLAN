@@ -1,4 +1,4 @@
-import { AlertTriangle, CalendarX, Clock3, Database, Download, Factory, History, Plus, Trash2, Upload, Users, UserRound } from "lucide-react";
+import { AlertTriangle, CalendarX, ChevronRight, Clock3, Database, Download, Factory, History, Plus, Trash2, Upload, Users, UserRound } from "lucide-react";
 import { PageHeader, SectionCard, Button, Field, Modal, inputClass } from "@/components/app-ui";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
@@ -367,6 +367,7 @@ export function ConfigurationPage() {
     ),
   });
   const scheduleFileInputRef = useRef<HTMLInputElement>(null);
+  const [reserveCategoryDetailsOpen, setReserveCategoryDetailsOpen] = useState(false);
   const [teacherSpreadsheetEnabled, setTeacherSpreadsheetEnabled] = useState(true);
   const [teacherSpreadsheetLoading, setTeacherSpreadsheetLoading] = useState(true);
   const [teacherSpreadsheetSaving, setTeacherSpreadsheetSaving] = useState(false);
@@ -596,6 +597,70 @@ export function ConfigurationPage() {
       defaultExpanded
     >
       <div className="grid items-start gap-4 p-4 lg:grid-cols-2">
+    <SectionCard
+      title="Categoria Reservas"
+      eyebrow="Configuração operacional"
+      action={
+        <button
+          type="button"
+          onClick={() => setReserveCategoryDetailsOpen((open) => !open)}
+          aria-expanded={reserveCategoryDetailsOpen}
+          className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-[hsl(var(--primary))] transition hover:bg-[hsl(var(--muted))]"
+        >
+          {reserveCategoryDetailsOpen ? "Recolher" : "Abrir"}
+          <ChevronRight
+            size={15}
+            className={reserveCategoryDetailsOpen ? "rotate-90 transition-transform" : "transition-transform"}
+          />
+        </button>
+      }
+    >
+      <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
+        <button
+          type="button"
+          onClick={() => setReserveCategoryDetailsOpen((open) => !open)}
+          aria-expanded={reserveCategoryDetailsOpen}
+          aria-label="Mostrar detalhes da Categoria Reservas"
+          className="min-w-0 flex-1 text-left"
+        >
+          <span className="block text-sm font-semibold">Disponibilizar reservas</span>
+          <span className="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">
+            A reserva usa os carrinhos B e C. Sem Chromebooks escolhidos, os últimos disponíveis serão separados.
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => updateReservationPolicy({
+            reservationsEnabled: !campusSettings.reservationsEnabled,
+          })}
+          aria-pressed={campusSettings.reservationsEnabled}
+          aria-label="Disponibilizar reservas"
+          className="shrink-0 rounded-full border border-[hsl(var(--border))] px-3 py-1 text-xs font-semibold text-[hsl(var(--primary))] transition hover:border-[hsl(var(--primary)/.55)] hover:bg-[hsl(var(--primary)/.06)]"
+          data-testid="toggle-reservations-enabled"
+        >
+          {campusSettings.reservationsEnabled ? "Ativa" : "Desativada"}
+        </button>
+      </div>
+      {reserveCategoryDetailsOpen && (
+        <div className="grid gap-3 border-t border-[hsl(var(--border))] p-5 sm:grid-cols-[1fr_180px] sm:items-end">
+          <p className="text-xs leading-5 text-[hsl(var(--muted-foreground))]">
+            Os Chromebooks podem ser escolhidos na reserva; quando não forem informados, o sistema adiciona automaticamente os últimos disponíveis.
+          </p>
+          <Field label="Limite por professor">
+            <input
+              type="number"
+              min="1"
+              value={campusSettings.reservationLimit}
+              onChange={(event) => updateReservationPolicy({
+                reservationLimit: Math.max(1, Number(event.target.value) || 1),
+              })}
+              className={`${inputClass} h-9`}
+              data-testid="input-reservation-limit"
+            />
+          </Field>
+        </div>
+      )}
+    </SectionCard>
     <SectionCard
       title="Agendamentos dos carrinhos"
       eyebrow="Planilha de professores"

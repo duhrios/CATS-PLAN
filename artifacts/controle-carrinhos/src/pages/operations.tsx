@@ -1898,13 +1898,10 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
     restoreReservedUnits,
     reservations,
     reserveAvailable,
-    campusSettings,
-    updateCampusSettings,
   } = useCampusData();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("Todos");
   const [modalOpen, setModalOpen] = useState(false);
-  const [reserveCategoryOpen, setReserveCategoryOpen] = useState(false);
   const [newCart, setNewCart] = useState({ letter: "", location: "" });
   const [expandedCarts, setExpandedCarts] = useState<string[]>([]);
   const [selectedReserveUnits, setSelectedReserveUnits] = useState<string[]>([]);
@@ -2815,56 +2812,6 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
                 </div>
               </div>
             )}
-          </div>
-        )}
-      </SectionCard>
-      <SectionCard
-        title="Categoria Reservas"
-        eyebrow="Configuração operacional"
-        action={
-          <button
-            type="button"
-            onClick={() => setReserveCategoryOpen((open) => !open)}
-            aria-expanded={reserveCategoryOpen}
-            className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-[hsl(var(--primary))] transition hover:bg-[hsl(var(--muted))]"
-          >
-            {reserveCategoryOpen ? "Recolher" : "Abrir"}
-            <ChevronRight size={15} className={reserveCategoryOpen ? "rotate-90 transition-transform" : "transition-transform"} />
-          </button>
-        }
-      >
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => setReserveCategoryOpen((open) => !open)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") setReserveCategoryOpen((open) => !open);
-          }}
-          className="flex w-full items-center justify-between px-5 py-4 text-left transition hover:bg-[hsl(var(--muted)/.35)] sm:px-6"
-          aria-expanded={reserveCategoryOpen}
-        >
-          <span>
-            <span className="block text-sm font-semibold">Disponibilizar reservas</span>
-            <span className="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">A reserva usa os carrinhos B e C. Sem Chromebooks escolhidos, os últimos disponíveis serão separados.</span>
-          </span>
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              updateCampusSettings({ ...campusSettings, reservationsEnabled: !campusSettings.reservationsEnabled });
-            }}
-            aria-pressed={campusSettings.reservationsEnabled}
-            className="ml-4 shrink-0 rounded-full border border-[hsl(var(--border))] px-3 py-1 text-xs font-semibold text-[hsl(var(--primary))] transition hover:border-[hsl(var(--primary)/.55)] hover:bg-[hsl(var(--primary)/.06)]"
-          >
-            {campusSettings.reservationsEnabled ? "Ativa" : "Desativada"}
-          </button>
-        </div>
-        {reserveCategoryOpen && (
-          <div className="grid gap-3 border-t border-[hsl(var(--border))] p-5 sm:grid-cols-[1fr_180px] sm:items-end">
-            <p className="text-xs leading-5 text-[hsl(var(--muted-foreground))]">Os Chromebooks podem ser escolhidos na reserva; quando não forem informados, o sistema adiciona automaticamente os últimos disponíveis.</p>
-            <Field label="Limite por professor">
-              <input type="number" min="1" value={campusSettings.reservationLimit} onChange={(event) => updateCampusSettings({ ...campusSettings, reservationLimit: Math.max(1, Number(event.target.value) || 1) })} className={`${inputClass} h-9`} />
-            </Field>
           </div>
         )}
       </SectionCard>

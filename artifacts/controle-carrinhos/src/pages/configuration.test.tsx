@@ -233,6 +233,9 @@ describe("configuration data maintenance", () => {
       screen.getByRole("button", { name: "Maximizar Agendamentos dos carrinhos" }),
     );
     expect(agendaSection).toContainElement(
+      screen.getByRole("button", { name: "Maximizar Categoria Reservas" }),
+    );
+    expect(agendaSection).toContainElement(
       screen.getByRole("button", { name: "Maximizar Movimentação dos carrinhos" }),
     );
     expect(agendaSection).toContainElement(
@@ -251,6 +254,40 @@ describe("configuration data maintenance", () => {
       agendaSection!.compareDocumentPosition(preferencesSection!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it("places reserve availability and its limit under agenda settings", async () => {
+    render(<ConfigurationPage />);
+    await waitFor(() =>
+      expect(screen.getByTestId("toggle-teacher-spreadsheet")).toBeChecked(),
+    );
+
+    const agendaSection = screen
+      .getByRole("button", { name: "Minimizar Agenda/Chromebooks" })
+      .closest("section");
+    const categoryToggle = screen.getByRole("button", {
+      name: "Maximizar Categoria Reservas",
+    });
+    expect(agendaSection).toContainElement(categoryToggle);
+
+    fireEvent.click(categoryToggle);
+    const reserveDetailsButton = screen.getByRole("button", {
+      name: "Mostrar detalhes da Categoria Reservas",
+    });
+    fireEvent.click(reserveDetailsButton);
+    const enabledToggle = screen.getByTestId("toggle-reservations-enabled");
+    expect(enabledToggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(enabledToggle);
+    expect(updateCampusSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+      reservationsEnabled: false,
+    }));
+
+    fireEvent.change(screen.getByTestId("input-reservation-limit"), {
+      target: { value: "15" },
+    });
+    expect(updateCampusSettings).toHaveBeenLastCalledWith(expect.objectContaining({
+      reservationLimit: 15,
+    }));
   });
 
   it("lays out configuration sections compactly without stretching collapsed cards", async () => {

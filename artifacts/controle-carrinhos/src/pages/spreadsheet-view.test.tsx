@@ -130,6 +130,9 @@ describe("teacher spreadsheet view", () => {
     expect(screen.queryByRole("tab", { name: /acesso completo/i })).not.toBeInTheDocument();
     expect(screen.getByText(/reserve um ou mais horários para você/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /excluir agendamento/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("quick-cart-column-resize-tools")).not.toBeInTheDocument();
+    expect(screen.queryByRole("separator", { name: /ajustar largura da coluna/i }))
+      .not.toBeInTheDocument();
     expect(screen.queryByText(/layout inspirado|somente para consulta/i)).not.toBeInTheDocument();
 
     const teacherName = screen.getByText("Ana Souza");
@@ -285,6 +288,10 @@ describe("teacher spreadsheet view", () => {
     }));
 
     const teacherInput = screen.getByTestId("quick-book-teacher");
+    const floatingPanel = screen.getByTestId("quick-booking-panel");
+    expect(floatingPanel).toHaveAttribute("role", "dialog");
+    expect(floatingPanel).toHaveAttribute("aria-modal", "true");
+    expect(floatingPanel.parentElement?.parentElement).toBe(document.body);
     expect(teacherInput).toHaveFocus();
     expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true });
     expect(scrollContainer.scrollLeft).toBe(760);
@@ -613,7 +620,7 @@ describe("teacher spreadsheet view", () => {
       .toBeInTheDocument();
   });
 
-  it("keeps paired scroll limits aligned and ignores subpixel feedback", () => {
+  it("keeps paired scroll limits aligned and suppresses scroll feedback", () => {
     render(<SpreadsheetViewPage />);
 
     const topScroll = screen.getByTestId("quick-week-top-scroll-container");
@@ -636,11 +643,43 @@ describe("teacher spreadsheet view", () => {
     topScroll.scrollLeft = 100;
     bottomScroll.scrollLeft = 100.5;
     fireEvent.scroll(bottomScroll);
-    expect(topScroll.scrollLeft).toBe(100);
+    expect(topScroll.scrollLeft).toBe(100.5);
+    fireEvent.scroll(topScroll);
+    expect(bottomScroll.scrollLeft).toBe(100.5);
 
     topScroll.scrollLeft = topMaxScroll;
     fireEvent.scroll(topScroll);
     expect(bottomScroll.scrollLeft).toBe(bottomMaxScroll);
+  });
+
+  it("lets administrators resize cart columns and restores saved widths", () => {
+    const { unmount } = render(<SpreadsheetViewPage />);
+    const firstResizer = screen.getAllByRole("separator", {
+      name: "Ajustar largura da coluna Carrinho A",
+    })[0];
+    expect(firstResizer).toHaveAttribute("aria-valuenow", "214");
+
+    fireEvent.keyDown(firstResizer, { key: "ArrowRight", shiftKey: true });
+
+    expect(firstResizer).toHaveAttribute("aria-valuenow", "254");
+    expect(screen.getAllByTestId("quick-day-grid")[0].style.gridTemplateColumns)
+      .toBe("254px 214px 214px");
+    expect(window.localStorage.getItem("controle-carrinhos-quick-cart-column-widths"))
+      .toBe('{"Carrinho A":254}');
+    expect(screen.getByText("Larguras salvas neste dispositivo."))
+      .toHaveAttribute("role", "status");
+
+    unmount();
+    render(<SpreadsheetViewPage />);
+    const restoredResizer = screen.getAllByRole("separator", {
+      name: "Ajustar largura da coluna Carrinho A",
+    })[0];
+    expect(restoredResizer).toHaveAttribute("aria-valuenow", "254");
+
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar larguras padrão" }));
+    expect(restoredResizer).toHaveAttribute("aria-valuenow", "214");
+    expect(window.localStorage.getItem("controle-carrinhos-quick-cart-column-widths"))
+      .toBeNull();
   });
 
   it("shows teacher reserve requests and reserve Chromebooks in the dedicated tab", () => {

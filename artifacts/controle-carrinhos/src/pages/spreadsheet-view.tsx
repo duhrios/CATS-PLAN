@@ -20,7 +20,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { Button, PageHeader, StatusPill, todayISO } from "@/components/app-ui";
 import {
   type Cart,
@@ -319,8 +320,37 @@ type QuickBookingTarget = {
   period: "Manhã" | "Tarde";
 };
 
-const quickDayColumnWidth = 670;
 const quickDayColumnGap = 1;
+const quickCartColumnDefaultWidth = 214;
+const quickCartColumnMinWidth = 150;
+const quickCartColumnMaxWidth = 480;
+const quickCartColumnGap = 6;
+const quickDayGridHorizontalPadding = 16;
+const quickCartColumnWidthsStorageKey = "controle-carrinhos-quick-cart-column-widths";
+
+function clampQuickCartColumnWidth(width: number) {
+  return Math.min(
+    quickCartColumnMaxWidth,
+    Math.max(quickCartColumnMinWidth, Math.round(width)),
+  );
+}
+
+function readQuickCartColumnWidths() {
+  try {
+    const stored = window.localStorage.getItem(quickCartColumnWidthsStorageKey);
+    if (!stored) return {};
+    const parsed: unknown = JSON.parse(stored);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return Object.entries(parsed).reduce<Record<string, number>>((widths, [cartName, width]) => {
+      if (typeof width === "number" && Number.isFinite(width)) {
+        widths[cartName] = clampQuickCartColumnWidth(width);
+      }
+      return widths;
+    }, {});
+  } catch {
+    return {};
+  }
+}
 
 function QuickBookingForm({
   cartName,
@@ -539,6 +569,18 @@ function QuickAccess({
   const [bookingRoom, setBookingRoom] = useState("");
   const [bookingError, setBookingError] = useState("");
   const [bookingSaving, setBookingSaving] = useState(false);
+  const [cartColumnWidths, setCartColumnWidths] = useState<Record<string, number>>(
+    readQuickCartColumnWidths,
+  );
+  const cartColumnWidthsRef = useRef(cartColumnWidths);
+  const activeCartResizeRef = useRef<{
+    cartName: string;
+    pointerId: number;
+    startX: number;
+    startWidth: number;
+  } | null>(null);
+  const [cartColumnWidthMessage, setCartColumnWidthMessage] = useState("");
+  const [cartColumnWidthError, setCartColumnWidthError] = useState("");
   const [teacherBookingSlots, setTeacherBookingSlots] = useState<TeacherBookingSlot[]>([]);
   const [teacherBookingClass, setTeacherBookingClass] = useState("");
   const [teacherBookingError, setTeacherBookingError] = useState("");
@@ -754,9 +796,31 @@ function QuickAccess({
   const topWeekScrollRef = useRef<HTMLDivElement>(null);
   const weekScrollRef = useRef<HTMLDivElement>(null);
   const appliedFocusRequestRef = useRef<number | null>(null);
+  const lastProgrammaticScrollRef = useRef<{
+    element: HTMLDivElement;
+    left: number;
+  } | null>(null);
+  const cartColumnTrackWidths = useMemo(
+    () => {
+      const widths = cartNames.map(
+        (cartName) => cartColumnWidths[cartName] ?? quickCartColumnDefaultWidth,
+      );
+      while (widths.length < 3) {
+        widths.push(quickCartColumnDefaultWidth);
+      }
+      return widths;
+    },
+    [cartColumnWidths, cartNames],
+  );
+  const cartColumnTemplate = cartColumnTrackWidths.map((width) => `${width}px`).join(" ");
   const dayColumnWidths = useMemo(
-    () => dates.map(() => quickDayColumnWidth),
-    [dates],
+    () => {
+      const width = cartColumnTrackWidths.reduce((total, columnWidth) => total + columnWidth, 0) +
+        Math.max(0, cartColumnTrackWidths.length - 1) * quickCartColumnGap +
+        quickDayGridHorizontalPadding;
+      return dates.map(() => width);
+    },
+    [cartColumnTrackWidths, dates],
   );
   const dayColumnOffsets = useMemo(() => {
     let offset = 0;
@@ -768,16 +832,113 @@ function QuickAccess({
   }, [dayColumnWidths]);
   const weekGridWidth = dayColumnWidths.reduce((total, width) => total + width, 0) +
     Math.max(0, dayColumnWidths.length - 1) * quickDayColumnGap;
+  const updateCartColumnWidth = (cartName: string, width: number) => {
+    const nextWidths = {
+      ...cartColumnWidthsRef.current,
+      [cartName]: clampQuickCartColumnWidth(width),
+    };
+    cartColumnWidthsRef.current = nextWidths;
+    setCartColumnWidths(nextWidths);
+    setCartColumnWidthMessage("");
+    setCartColumnWidthError("");
+    return nextWidths;
+  };
+  const saveCartColumnWidths = (widths: Record<string, number>) => {
+    try {
+      window.localStorage.setItem(quickCartColumnWidthsStorageKey, JSON.stringify(widths));
+      setCartColumnWidthMessage("Larguras salvas neste dispositivo.");
+      setCartColumnWidthError("");
+    } catch {
+      setCartColumnWidthMessage("");
+      setCartColumnWidthError("Não foi possível salvar as larguras neste dispositivo.");
+    }
+  };
+  const startCartColumnResize = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    cartName: string,
+  ) => {
+    if (!Number.isFinite(event.clientX)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    activeCartResizeRef.current = {
+      cartName,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startWidth: cartColumnWidths[cartName] ?? quickCartColumnDefaultWidth,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const moveCartColumnResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const activeResize = activeCartResizeRef.current;
+    if (
+      !activeResize ||
+      activeResize.pointerId !== event.pointerId ||
+      !Number.isFinite(event.clientX)
+    ) return;
+    updateCartColumnWidth(
+      activeResize.cartName,
+      activeResize.startWidth + event.clientX - activeResize.startX,
+    );
+  };
+  const finishCartColumnResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const activeResize = activeCartResizeRef.current;
+    if (!activeResize || activeResize.pointerId !== event.pointerId) return;
+    if (!Number.isFinite(event.clientX)) {
+      activeCartResizeRef.current = null;
+      return;
+    }
+    const nextWidths = updateCartColumnWidth(
+      activeResize.cartName,
+      activeResize.startWidth + event.clientX - activeResize.startX,
+    );
+    activeCartResizeRef.current = null;
+    saveCartColumnWidths(nextWidths);
+  };
+  const handleCartColumnResizeKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    cartName: string,
+  ) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const direction = event.key === "ArrowRight" ? 1 : -1;
+    const step = event.shiftKey ? 40 : 10;
+    saveCartColumnWidths(updateCartColumnWidth(
+      cartName,
+      (cartColumnWidths[cartName] ?? quickCartColumnDefaultWidth) + direction * step,
+    ));
+  };
+  const restoreDefaultCartColumnWidths = () => {
+    cartColumnWidthsRef.current = {};
+    setCartColumnWidths({});
+    setCartColumnWidthMessage("");
+    try {
+      window.localStorage.removeItem(quickCartColumnWidthsStorageKey);
+      setCartColumnWidthMessage("Larguras padrão restauradas.");
+      setCartColumnWidthError("");
+    } catch {
+      setCartColumnWidthError("Não foi possível remover as larguras salvas neste dispositivo.");
+    }
+  };
   const syncWeekScroll = (source: "top" | "bottom") => {
     const sourceElement = source === "top" ? topWeekScrollRef.current : weekScrollRef.current;
     const target = source === "top" ? weekScrollRef.current : topWeekScrollRef.current;
+    if (!sourceElement || !target) return;
+    const pendingProgrammaticScroll = lastProgrammaticScrollRef.current;
     if (
-      sourceElement &&
-      target &&
-      Math.abs(target.scrollLeft - sourceElement.scrollLeft) > 1
+      pendingProgrammaticScroll?.element === sourceElement &&
+      Math.abs(sourceElement.scrollLeft - pendingProgrammaticScroll.left) < 0.5
     ) {
-      target.scrollLeft = sourceElement.scrollLeft;
+      lastProgrammaticScrollRef.current = null;
+      return;
     }
+    const targetMaxScroll = target.scrollWidth > target.clientWidth
+      ? target.scrollWidth - target.clientWidth
+      : Number.POSITIVE_INFINITY;
+    const nextLeft = Math.max(0, Math.min(sourceElement.scrollLeft, targetMaxScroll));
+    if (Math.abs(target.scrollLeft - nextLeft) < 0.01) return;
+    lastProgrammaticScrollRef.current = { element: target, left: nextLeft };
+    target.scrollLeft = nextLeft;
   };
   useEffect(() => {
     if (!focusRequest || appliedFocusRequestRef.current === focusRequest.id) return;
@@ -1146,6 +1307,29 @@ function QuickAccess({
 
   return (
     <section aria-label="Acesso rápido em formato de planilha">
+      {canDirectBook && (
+        <div
+          className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#dce5ef] bg-white px-3 py-2 text-xs text-[#5f6f82]"
+          data-testid="quick-cart-column-resize-tools"
+        >
+          <span>Arraste a borda das colunas para ajustar a largura.</span>
+          <div className="flex flex-wrap items-center gap-2">
+            {cartColumnWidthMessage && (
+              <span role="status" aria-live="polite">{cartColumnWidthMessage}</span>
+            )}
+            {cartColumnWidthError && (
+              <span role="alert">{cartColumnWidthError}</span>
+            )}
+            <button
+              type="button"
+              onClick={restoreDefaultCartColumnWidths}
+              className="rounded-md border border-[#cbd8e6] px-2.5 py-1 font-semibold text-[#345779] transition hover:bg-[#f3f7fb]"
+            >
+              Restaurar larguras padrão
+            </button>
+          </div>
+        </div>
+      )}
       {!readOnly && <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
         {selectedReservationIds.length > 0 && (
           <p className="text-xs font-semibold text-[#345779]" role="status">
@@ -1379,59 +1563,75 @@ function QuickAccess({
           Desfazer última mudança (Ctrl+Z)
         </button>
       )}
-      {bookingTarget && canDirectBook && (
-        <section
-          aria-label="Edição de agendamento"
-          className="mx-auto mb-3 w-full max-w-3xl rounded-xl border border-[#cbd8e6] bg-white p-3 shadow-sm sm:p-4"
-          data-testid="quick-booking-panel"
+      {bookingTarget && canDirectBook && createPortal(
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/30 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !bookingSaving) cancelBooking();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !bookingSaving) {
+              event.preventDefault();
+              cancelBooking();
+            }
+          }}
         >
-          <div className="mb-3 flex items-start justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#eaf1f8] text-[#345779]">
-                <Pencil size={15} aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-sm font-bold text-[#173252]">
-                  {editingReservation ? "Editar agendamento" : "Novo agendamento"}
-                </h2>
-                <p className="mt-0.5 truncate text-xs text-[#5f6f82]">
-                  {bookingTarget.cart} · {dateFormatter.format(new Date(`${bookingTarget.date}T12:00:00`))} · {bookingTarget.period} · {bookingTarget.start}–{bookingTarget.end}
-                </p>
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="quick-booking-dialog-title"
+            className="max-h-[calc(100vh-2rem)] w-full max-w-3xl overflow-y-auto rounded-xl border border-[#cbd8e6] bg-white p-3 shadow-2xl sm:p-4"
+            data-testid="quick-booking-panel"
+          >
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[#eaf1f8] text-[#345779]">
+                  <Pencil size={15} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <h2 id="quick-booking-dialog-title" className="text-sm font-bold text-[#173252]">
+                    {editingReservation ? "Editar agendamento" : "Novo agendamento"}
+                  </h2>
+                  <p className="mt-0.5 truncate text-xs text-[#5f6f82]">
+                    {bookingTarget.cart} · {dateFormatter.format(new Date(`${bookingTarget.date}T12:00:00`))} · {bookingTarget.period} · {bookingTarget.start}–{bookingTarget.end}
+                  </p>
+                </div>
               </div>
+              <button
+                type="button"
+                aria-label="Fechar edição"
+                title="Fechar edição"
+                disabled={bookingSaving}
+                onClick={cancelBooking}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#5f6f82] transition hover:bg-[#f1f5f9] hover:text-[#173252] disabled:opacity-50"
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              aria-label="Fechar edição"
-              title="Fechar edição"
-              disabled={bookingSaving}
-              onClick={cancelBooking}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[#5f6f82] transition hover:bg-[#f1f5f9] hover:text-[#173252] disabled:opacity-50"
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
-          </div>
-          <QuickBookingForm
-            cartName={bookingTarget.cart}
-            start={bookingTarget.start}
-            period={bookingTarget.period}
-            editing={Boolean(editingReservation)}
-            teacher={bookingTeacher}
-            className={bookingClass}
-            room={bookingRoom}
-            saving={bookingSaving}
-            error={bookingError}
-            classOptions={bookingClassOptions(bookingTarget.period)}
-            roomOptions={bookingRoomOptions(bookingTarget.period)}
-            teacherSuggestions={teacherProfiles.map((profile) => profile.name)}
-            teacherSuggestionsError={teacherProfilesError}
-            onTeacherChange={changeBookingTeacher}
-            onTeacherSelect={(value) => selectBookingTeacher(value, bookingTarget.period)}
-            onClassChange={(value) => changeBookingClass(value, bookingTarget.period)}
-            onRoomChange={(value) => changeBookingRoom(value, bookingTarget.period)}
-            onSubmit={() => void createReservation(bookingTarget)}
-            onCancel={cancelBooking}
-          />
-        </section>
+            <QuickBookingForm
+              cartName={bookingTarget.cart}
+              start={bookingTarget.start}
+              period={bookingTarget.period}
+              editing={Boolean(editingReservation)}
+              teacher={bookingTeacher}
+              className={bookingClass}
+              room={bookingRoom}
+              saving={bookingSaving}
+              error={bookingError}
+              classOptions={bookingClassOptions(bookingTarget.period)}
+              roomOptions={bookingRoomOptions(bookingTarget.period)}
+              teacherSuggestions={teacherProfiles.map((profile) => profile.name)}
+              teacherSuggestionsError={teacherProfilesError}
+              onTeacherChange={changeBookingTeacher}
+              onTeacherSelect={(value) => selectBookingTeacher(value, bookingTarget.period)}
+              onClassChange={(value) => changeBookingClass(value, bookingTarget.period)}
+              onRoomChange={(value) => changeBookingRoom(value, bookingTarget.period)}
+              onSubmit={() => void createReservation(bookingTarget)}
+              onCancel={cancelBooking}
+            />
+          </section>
+        </div>,
+        document.body,
       )}
       <div
         aria-label="Barra superior de rolagem da planilha semanal"
@@ -1484,7 +1684,8 @@ function QuickAccess({
                   </span>
                 </header>
                 <div
-                  className="grid min-w-0 grid-cols-3 gap-1.5 p-2"
+                  className="grid min-w-0 gap-1.5 p-2"
+                  style={{ gridTemplateColumns: cartColumnTemplate }}
                   data-testid="quick-day-grid"
                 >
                   {cartNames.map((cartName, cartIndex) => {
@@ -1512,13 +1713,38 @@ function QuickAccess({
                             void moveSelectionToCart(event, cartName);
                           } : undefined}
                           title={!readOnly ? "Solte aqui para mover a seleção para este carrinho mantendo os horários" : undefined}
-                          className={`h-9 shrink-0 truncate whitespace-nowrap border-b border-[#9daabd] px-2 py-1.5 text-center text-xs font-bold ${
+                          className={`relative h-9 shrink-0 truncate whitespace-nowrap border-b border-[#9daabd] px-2 py-1.5 text-center text-xs font-bold ${
                             cartIndex % 2 === 0
                               ? "bg-[#d8e7d3] text-[#244421]"
                               : "bg-[#dce5f2] text-[#1d3a5d]"
                           } ${cartDropTarget === `${dateKey}-${cartName}` ? "bg-emerald-200 outline outline-2 outline-emerald-600" : ""}`}
                         >
                           {cartName}
+                          {canDirectBook && (
+                            <button
+                              type="button"
+                              role="separator"
+                              aria-label={`Ajustar largura da coluna ${cartName}`}
+                              aria-orientation="vertical"
+                              aria-valuemin={quickCartColumnMinWidth}
+                              aria-valuemax={quickCartColumnMaxWidth}
+                              aria-valuenow={cartColumnWidths[cartName] ?? quickCartColumnDefaultWidth}
+                              aria-valuetext={`${cartColumnWidths[cartName] ?? quickCartColumnDefaultWidth} pixels`}
+                              title="Arraste para ajustar; use as setas do teclado para alterar em passos de 10 pixels"
+                              onPointerDown={(event) => startCartColumnResize(event, cartName)}
+                              onPointerMove={moveCartColumnResize}
+                              onPointerUp={finishCartColumnResize}
+                              onPointerCancel={finishCartColumnResize}
+                              onKeyDown={(event) => handleCartColumnResizeKeyDown(event, cartName)}
+                              className="absolute right-0 top-0 z-10 h-full w-2 touch-none cursor-col-resize bg-transparent transition hover:bg-[#345779]/30 focus-visible:bg-[#345779]/40"
+                              data-testid={`quick-cart-column-resizer-${cartName}`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="absolute inset-y-2 left-1/2 w-px -translate-x-1/2 bg-[#8297ae]/70"
+                              />
+                            </button>
+                          )}
                         </h2>
                         <div
                           className="min-h-0 flex-1 overflow-y-auto"
