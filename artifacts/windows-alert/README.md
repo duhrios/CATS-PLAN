@@ -1,6 +1,7 @@
 # Alertas nativos do Windows
 
-Esta integração opcional exibe a movimentação numa janela sempre visível e tenta
+Esta integração opcional exibe a movimentação numa janela sempre visível que
+reproduz o layout do alerta do app, com o conteúdo de fundo escurecido, e tenta
 piscar o ícone da PWA na barra de tarefas. Ela deve ser instalada somente nas
 máquinas de ADM/TI. Professores e demais computadores continuam usando o alerta
 do site, sem instalar nada.

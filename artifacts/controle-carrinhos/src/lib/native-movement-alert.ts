@@ -6,6 +6,7 @@ export type NativeMovementAlert = {
   className: string;
   room: string;
   teacher: string;
+  actor: string;
   isEarlyReminder: boolean;
   queueIndex: number;
   queueCount: number;

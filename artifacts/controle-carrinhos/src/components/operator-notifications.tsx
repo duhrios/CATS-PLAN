@@ -253,6 +253,7 @@ export function OperatorNotifications() {
       className: alarm.className,
       room: alarm.room,
       teacher: alarm.teacher,
+      actor,
       isEarlyReminder,
       queueIndex: alarmIndex + 1,
       queueCount: alarmQueue.length,

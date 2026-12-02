@@ -284,6 +284,7 @@ describe("global movement reminder", () => {
         expect.objectContaining({
           id: reservation.id,
           cart: reservation.cart,
+          actor: "Rafael TI",
           queueCount: 1,
         }),
       ),

@@ -217,12 +217,16 @@ internal static class NativeMessagingHost
 
         var idValue = fields.ContainsKey("id") ? fields["id"] : null;
         var alertId = idValue == null ? "" : Convert.ToString(idValue);
+        int numericAlertId;
+        var isPreview =
+            Int32.TryParse(alertId, out numericAlertId) && numericAlertId < 0;
         var cart = ReadString(fields, "cart", 120);
         var start = ReadString(fields, "start", 16);
         var end = ReadString(fields, "end", 16);
         var className = ReadString(fields, "className", 120);
         var room = ReadString(fields, "room", 120);
         var teacher = ReadString(fields, "teacher", 120);
+        var actor = ReadString(fields, "actor", 120);
         if (
             String.IsNullOrWhiteSpace(alertId) ||
             String.IsNullOrWhiteSpace(cart) ||
@@ -241,6 +245,8 @@ internal static class NativeMessagingHost
             ClassName = className,
             Room = room,
             Teacher = teacher,
+            Actor = String.IsNullOrWhiteSpace(actor) ? "TI" : actor,
+            IsPreview = isPreview,
             IsEarlyReminder = ReadBoolean(fields, "isEarlyReminder"),
             QueueIndex = Math.Max(1, ReadInteger(fields, "queueIndex", 1)),
             QueueCount = Math.Max(1, ReadInteger(fields, "queueCount", 1))
@@ -328,6 +334,8 @@ internal sealed class AlertData
     public string ClassName;
     public string Room;
     public string Teacher;
+    public string Actor;
+    public bool IsPreview;
     public bool IsEarlyReminder;
     public int QueueIndex;
     public int QueueCount;
@@ -336,6 +344,7 @@ internal sealed class AlertData
 internal static class AlertWindow
 {
     private static AlertForm current;
+    private static AlertBackdrop backdrop;
 
     internal static void ShowOrUpdate(AlertData alert)
     {
@@ -349,10 +358,13 @@ internal static class AlertWindow
         }
 
         CloseCurrent(false);
+        backdrop = new AlertBackdrop();
+        backdrop.Show();
         current = new AlertForm(alert);
         current.FormClosed += delegate
         {
             current = null;
+            CloseBackdrop();
         };
         current.Show();
         current.BringToFront();
@@ -371,23 +383,71 @@ internal static class AlertWindow
 
     internal static void CloseCurrent(bool notify)
     {
-        if (current == null || current.IsDisposed) return;
+        if (current == null || current.IsDisposed)
+        {
+            CloseBackdrop();
+            return;
+        }
         current.CloseAlert(notify);
         current = null;
         WindowAttention.Stop();
+        CloseBackdrop();
+    }
+
+    private static void CloseBackdrop()
+    {
+        var activeBackdrop = backdrop;
+        backdrop = null;
+        if (activeBackdrop != null && !activeBackdrop.IsDisposed)
+            activeBackdrop.Close();
+    }
+}
+
+internal sealed class AlertBackdrop : Form
+{
+    internal AlertBackdrop()
+    {
+        Bounds = WindowAttention.GetAppWindowBounds();
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        TopMost = true;
+        BackColor = Color.FromArgb(15, 23, 42);
+        Opacity = 0.62;
+    }
+
+    protected override bool ShowWithoutActivation
+    {
+        get { return true; }
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            parameters.ExStyle |= 0x08000000 | 0x00000080;
+            return parameters;
+        }
     }
 }
 
 internal sealed class AlertForm : Form
 {
+    private readonly Label clockLabel;
+    private readonly Label titleLabel;
+    private readonly Label descriptionLabel;
     private readonly Label timeLabel;
     private readonly Label cartLabel;
     private readonly Label classLabel;
     private readonly Label detailsLabel;
+    private readonly Label supportLabel;
     private readonly Label queueLabel;
     private readonly Button previousButton;
     private readonly Button nextButton;
+    private readonly Button acknowledgeButton;
     private readonly Button moveButton;
+    private readonly System.Windows.Forms.Timer clockTimer;
     private AlertData alert;
     private bool closeSilently;
 
@@ -397,145 +457,160 @@ internal sealed class AlertForm : Form
     {
         alert = data;
         Text = "Alerta de movimentação · Controle de Carrinhos";
-        Width = 560;
-        Height = 390;
-        MinimumSize = new Size(560, 390);
-        MaximumSize = new Size(560, 390);
+        Width = 576;
+        Height = 400;
+        MinimumSize = new Size(576, 400);
+        MaximumSize = new Size(576, 400);
         FormBorderStyle = FormBorderStyle.None;
-        SetRoundedCorners(this, 24);
+        SetRoundedCorners(this, 28);
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
         TopMost = true;
-        BackColor = Color.FromArgb(239, 246, 255);
+        BackColor = Color.FromArgb(234, 243, 255);
         Font = new Font("Segoe UI", 9F, FontStyle.Regular);
-        Padding = new Padding(24);
+        DoubleBuffered = true;
 
-        var closeButton = new Button
-        {
-            Text = "×",
-            Width = 32,
-            Height = 32,
-            Left = 504,
-            Top = 14,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(239, 246, 255),
-            ForeColor = Color.FromArgb(47, 94, 143),
-            Font = new Font("Segoe UI", 18F, FontStyle.Regular),
-            TabStop = false
-        };
-        closeButton.FlatAppearance.BorderSize = 0;
-        SetRoundedCorners(closeButton, 16);
-        closeButton.Click += delegate { RequestAction("acknowledge"); };
-        Controls.Add(closeButton);
+        clockLabel = CreateLabel(
+            DateTime.Now.ToString("HH:mm:ss"),
+            28, 20, 520, 46, 26F, FontStyle.Bold,
+            Color.FromArgb(15, 35, 64), ContentAlignment.MiddleCenter);
+        Controls.Add(clockLabel);
 
-        var heading = new Label
-        {
-            Text = "ALERTA DE MOVIMENTAÇÃO",
-            Left = 24,
-            Top = 20,
-            Width = 450,
-            Height = 18,
-            ForeColor = Color.FromArgb(47, 94, 143),
-            Font = new Font("Segoe UI", 9F, FontStyle.Bold)
-        };
-        Controls.Add(heading);
+        titleLabel = CreateLabel(
+            "Alarme de movimentação",
+            28, 72, 520, 32, 18F, FontStyle.Bold,
+            Color.FromArgb(15, 35, 64), ContentAlignment.MiddleCenter);
+        Controls.Add(titleLabel);
 
-        timeLabel = new Label
-        {
-            Left = 24,
-            Top = 48,
-            Width = 470,
-            Height = 44,
-            ForeColor = Color.FromArgb(16, 43, 77),
-            Font = new Font("Segoe UI", 25F, FontStyle.Bold)
-        };
-        Controls.Add(timeLabel);
+        descriptionLabel = CreateLabel(
+            "",
+            28, 108, 520, 20, 9.5F, FontStyle.Regular,
+            Color.FromArgb(71, 85, 105), ContentAlignment.MiddleCenter);
+        Controls.Add(descriptionLabel);
 
         var card = new Panel
         {
-            Left = 24,
-            Top = 104,
-            Width = 512,
-            Height = 164,
+            Left = 28,
+            Top = 154,
+            Width = 520,
+            Height = 156,
             BackColor = Color.White,
             BorderStyle = BorderStyle.None
         };
-        SetRoundedCorners(card, 18);
+        SetRoundedCorners(card, 22);
         card.Paint += delegate(object sender, PaintEventArgs eventArgs)
         {
             eventArgs.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = CreateRoundedRectanglePath(
-                new Rectangle(0, 0, card.Width - 1, card.Height - 1), 18))
-            using (var pen = new Pen(Color.FromArgb(226, 232, 240), 1F))
+                new Rectangle(0, 0, card.Width - 1, card.Height - 1), 22))
+            using (var pen = new Pen(Color.FromArgb(191, 214, 246), 1F))
                 eventArgs.Graphics.DrawPath(pen, path);
         };
         Controls.Add(card);
 
-        cartLabel = new Label
-        {
-            Left = 18,
-            Top = 14,
-            Width = 130,
-            Height = 27,
-            BackColor = Color.FromArgb(219, 234, 254),
-            ForeColor = Color.FromArgb(29, 78, 216),
-            TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font("Segoe UI", 9F, FontStyle.Bold)
-        };
-        SetRoundedCorners(cartLabel, 13);
-        card.Controls.Add(cartLabel);
+        var eyebrow = CreateLabel(
+            "AGENDAMENTO",
+            16, 10, 250, 18, 7.5F, FontStyle.Bold,
+            Color.FromArgb(160, 116, 22), ContentAlignment.MiddleLeft);
+        card.Controls.Add(eyebrow);
 
-        queueLabel = new Label
-        {
-            Left = 340,
-            Top = 20,
-            Width = 150,
-            Height = 20,
-            ForeColor = Color.FromArgb(47, 94, 143),
-            TextAlign = ContentAlignment.MiddleRight,
-            Font = new Font("Segoe UI", 8F, FontStyle.Bold)
-        };
+        queueLabel = CreateLabel(
+            "",
+            258, 10, 246, 18, 8F, FontStyle.Bold,
+            Color.FromArgb(47, 94, 143), ContentAlignment.MiddleRight);
         card.Controls.Add(queueLabel);
 
-        classLabel = new Label
+        timeLabel = new Label
         {
-            Left = 18,
-            Top = 56,
-            Width = 470,
-            Height = 26,
-            ForeColor = Color.FromArgb(30, 41, 59),
-            Font = new Font("Segoe UI", 13F, FontStyle.Bold)
+            Left = 16,
+            Top = 34,
+            Width = 148,
+            Height = 29,
+            ForeColor = Color.FromArgb(16, 43, 77),
+            BackColor = Color.Transparent,
+            Font = new Font("Segoe UI", 15F, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true
         };
+        card.Controls.Add(timeLabel);
+
+        var cartBadge = new Panel
+        {
+            Left = 146,
+            Top = 38,
+            Width = 108,
+            Height = 23,
+            BackColor = Color.White
+        };
+        SetRoundedCorners(cartBadge, 12);
+        cartBadge.Paint += delegate(object sender, PaintEventArgs eventArgs)
+        {
+            eventArgs.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = CreateRoundedRectanglePath(
+                new Rectangle(0, 0, cartBadge.Width - 1, cartBadge.Height - 1), 12))
+            using (var brush = new LinearGradientBrush(
+                cartBadge.ClientRectangle,
+                Color.FromArgb(255, 243, 166),
+                Color.FromArgb(255, 216, 77),
+                135F))
+            using (var pen = new Pen(Color.FromArgb(240, 180, 0), 1F))
+            {
+                eventArgs.Graphics.FillPath(brush, path);
+                eventArgs.Graphics.DrawPath(pen, path);
+            }
+        };
+        cartLabel = CreateLabel(
+            "",
+            0, 0, 108, 23, 7.5F, FontStyle.Bold,
+            Color.FromArgb(104, 73, 0), ContentAlignment.MiddleCenter);
+        cartBadge.Controls.Add(cartLabel);
+        card.Controls.Add(cartBadge);
+
+        classLabel = CreateLabel(
+            "",
+            16, 65, 488, 24, 11.5F, FontStyle.Bold,
+            Color.FromArgb(30, 41, 59), ContentAlignment.MiddleLeft);
         card.Controls.Add(classLabel);
 
-        detailsLabel = new Label
-        {
-            Left = 18,
-            Top = 90,
-            Width = 470,
-            Height = 42,
-            ForeColor = Color.FromArgb(71, 85, 105),
-            Font = new Font("Segoe UI", 10F, FontStyle.Regular)
-        };
+        detailsLabel = CreateLabel(
+            "",
+            16, 88, 488, 22, 9.5F, FontStyle.Regular,
+            Color.FromArgb(71, 85, 105), ContentAlignment.MiddleLeft);
         card.Controls.Add(detailsLabel);
 
-        previousButton = CreateButton("‹", 24, 294, 44);
+        supportLabel = CreateLabel(
+            "",
+            16, 111, 488, 34, 8F, FontStyle.Regular,
+            Color.FromArgb(100, 116, 139), ContentAlignment.TopLeft);
+        card.Controls.Add(supportLabel);
+
+        previousButton = CreateButton("‹", 28, 326, 44, false);
         previousButton.Click += delegate { RequestAction("previous"); };
         Controls.Add(previousButton);
 
-        nextButton = CreateButton("›", 76, 294, 44);
+        nextButton = CreateButton("›", 80, 326, 44, false);
         nextButton.Click += delegate { RequestAction("next"); };
         Controls.Add(nextButton);
 
-        var acknowledgeButton = CreateButton("OK", 198, 294, 116);
+        acknowledgeButton = CreateButton("OK", 28, 326, 254, false);
         acknowledgeButton.Click += delegate { RequestAction("acknowledge"); };
         Controls.Add(acknowledgeButton);
 
-        moveButton = CreateButton("Movimentar", 326, 294, 210);
-        moveButton.BackColor = Color.FromArgb(37, 99, 235);
-        moveButton.ForeColor = Color.White;
+        moveButton = CreateButton("Movimentar", 290, 326, 258, true);
         moveButton.Click += delegate { RequestAction("move"); };
         Controls.Add(moveButton);
+
+        clockTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        clockTimer.Tick += delegate
+        {
+            clockLabel.Text = DateTime.Now.ToString("HH:mm:ss");
+        };
+        clockTimer.Start();
+        FormClosed += delegate
+        {
+            clockTimer.Stop();
+            clockTimer.Dispose();
+        };
 
         UpdateAlert(data);
         FormClosing += delegate
@@ -548,19 +623,25 @@ internal sealed class AlertForm : Form
     internal void UpdateAlert(AlertData data)
     {
         alert = data;
+        clockLabel.Text = DateTime.Now.ToString("HH:mm:ss");
+        descriptionLabel.Text = data.IsPreview
+            ? "Prévia de tela. Nenhuma movimentação será registrada."
+            : data.IsEarlyReminder
+                ? "Uma movimentação está próxima do horário."
+                : "Há um carrinho aguardando para ser levado à sala.";
         timeLabel.Text = data.Start + "–" + data.End;
-        cartLabel.Text = data.Cart;
+        cartLabel.Text = data.Cart.ToUpperInvariant();
         classLabel.Text = data.ClassName;
-        detailsLabel.Text = data.Room + " · " + data.Teacher +
-            (data.IsEarlyReminder
-                ? Environment.NewLine + "Para mover antes, acesse a Área do TI."
-                : "");
+        detailsLabel.Text = data.Room + " · " + data.Teacher;
+        supportLabel.Text = data.IsEarlyReminder
+            ? "A movimentação estará disponível no horário previsto.\r\n" +
+                "Para mover antes, acesse a Área do TI."
+            : "Movimentar como " + data.Actor;
         queueLabel.Text = data.QueueCount > 1
-            ? data.QueueIndex + " de " + data.QueueCount
+            ? "Movimentação " + data.QueueIndex + " de " + data.QueueCount
             : " ";
-        previousButton.Visible = data.QueueCount > 1;
-        nextButton.Visible = data.QueueCount > 1;
-        moveButton.Visible = !data.IsEarlyReminder;
+        queueLabel.Visible = data.QueueCount > 1 && !data.IsEarlyReminder;
+        LayoutActions();
         Text = "Alerta de movimentação · Controle de Carrinhos";
     }
 
@@ -582,7 +663,47 @@ internal sealed class AlertForm : Form
         CloseAlert(false);
     }
 
-    private static Button CreateButton(string text, int left, int top, int width)
+    private void LayoutActions()
+    {
+        if (alert.IsEarlyReminder)
+        {
+            previousButton.Visible = false;
+            nextButton.Visible = false;
+            moveButton.Visible = false;
+            acknowledgeButton.Left = (Width - 190) / 2;
+            acknowledgeButton.Width = 190;
+            return;
+        }
+
+        moveButton.Visible = true;
+        if (alert.QueueCount > 1)
+        {
+            previousButton.Visible = true;
+            nextButton.Visible = true;
+            previousButton.Left = 28;
+            nextButton.Left = 80;
+            acknowledgeButton.Left = 132;
+            acknowledgeButton.Width = 180;
+            moveButton.Left = 320;
+            moveButton.Width = 228;
+        }
+        else
+        {
+            previousButton.Visible = false;
+            nextButton.Visible = false;
+            acknowledgeButton.Left = 28;
+            acknowledgeButton.Width = 254;
+            moveButton.Left = 290;
+            moveButton.Width = 258;
+        }
+    }
+
+    private static Button CreateButton(
+        string text,
+        int left,
+        int top,
+        int width,
+        bool primary)
     {
         var button = new Button
         {
@@ -590,16 +711,84 @@ internal sealed class AlertForm : Form
             Left = left,
             Top = top,
             Width = width,
-            Height = 46,
+            Height = 44,
             FlatStyle = FlatStyle.Flat,
-            BackColor = Color.White,
-            ForeColor = Color.FromArgb(29, 78, 216),
-            Font = new Font("Segoe UI", 10F, FontStyle.Bold)
+            BackColor = primary
+                ? Color.FromArgb(49, 105, 197)
+                : Color.White,
+            ForeColor = primary
+                ? Color.White
+                : Color.FromArgb(15, 35, 64),
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            Cursor = Cursors.Hand
         };
-        button.FlatAppearance.BorderColor = Color.FromArgb(147, 197, 253);
-        button.FlatAppearance.BorderSize = 1;
+        button.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+        button.FlatAppearance.BorderSize = primary ? 0 : 1;
+        button.FlatAppearance.MouseOverBackColor = primary
+            ? Color.FromArgb(43, 93, 176)
+            : Color.FromArgb(241, 247, 255);
         SetRoundedCorners(button, 12);
         return button;
+    }
+
+    private static Label CreateLabel(
+        string text,
+        int left,
+        int top,
+        int width,
+        int height,
+        float size,
+        FontStyle style,
+        Color color,
+        ContentAlignment alignment)
+    {
+        return new Label
+        {
+            Text = text,
+            Left = left,
+            Top = top,
+            Width = width,
+            Height = height,
+            ForeColor = color,
+            BackColor = Color.Transparent,
+            Font = new Font("Segoe UI", size, style),
+            TextAlign = alignment,
+            AutoEllipsis = true
+        };
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs eventArgs)
+    {
+        if (ClientRectangle.Width <= 0 || ClientRectangle.Height <= 0) return;
+        using (var brush = new LinearGradientBrush(
+            ClientRectangle,
+            Color.FromArgb(234, 243, 255),
+            Color.White,
+            135F))
+        {
+            var blend = new ColorBlend
+            {
+                Colors = new[]
+                {
+                    Color.FromArgb(234, 243, 255),
+                    Color.FromArgb(223, 238, 255),
+                    Color.White
+                },
+                Positions = new[] { 0F, 0.28F, 1F }
+            };
+            brush.InterpolationColors = blend;
+            eventArgs.Graphics.FillRectangle(brush, ClientRectangle);
+        }
+    }
+
+    protected override void OnPaint(PaintEventArgs eventArgs)
+    {
+        base.OnPaint(eventArgs);
+        eventArgs.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var path = CreateRoundedRectanglePath(
+            new Rectangle(0, 0, Width - 1, Height - 1), 28))
+        using (var pen = new Pen(Color.FromArgb(215, 228, 246), 1F))
+            eventArgs.Graphics.DrawPath(pen, path);
     }
 
     protected override CreateParams CreateParams
@@ -639,11 +828,7 @@ internal sealed class AlertForm : Form
 
     private void PlaceOnPwaScreen()
     {
-        var target = WindowAttention.FindAppWindow();
-        var screen = target == IntPtr.Zero
-            ? Screen.PrimaryScreen
-            : Screen.FromHandle(target);
-        var area = screen.WorkingArea;
+        var area = WindowAttention.GetAppWindowBounds();
         Left = area.Left + (area.Width - Width) / 2;
         Top = area.Top + (area.Height - Height) / 2;
     }
@@ -667,6 +852,15 @@ internal static class WindowAttention
         public uint Timeout;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowBounds
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
+
     private delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
 
     [DllImport("user32.dll")]
@@ -683,6 +877,30 @@ internal static class WindowAttention
 
     [DllImport("user32.dll")]
     private static extern bool FlashWindowEx(ref FlashInfo info);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool GetWindowRect(IntPtr window, out WindowBounds bounds);
+
+    internal static Rectangle GetAppWindowBounds()
+    {
+        var window = FindAppWindow();
+        WindowBounds bounds;
+        if (window != IntPtr.Zero && GetWindowRect(window, out bounds))
+        {
+            var appBounds = Rectangle.FromLTRB(
+                bounds.Left,
+                bounds.Top,
+                bounds.Right,
+                bounds.Bottom);
+            if (appBounds.Width >= 576 && appBounds.Height >= 400)
+                return appBounds;
+        }
+
+        var primaryScreen = Screen.PrimaryScreen;
+        return primaryScreen == null
+            ? new Rectangle(0, 0, 576, 400)
+            : primaryScreen.WorkingArea;
+    }
 
     internal static IntPtr FindAppWindow()
     {
