@@ -3,6 +3,8 @@ export const showBrowserNotification = async (
   body: string,
   url = "/",
   tag?: string,
+  icon = "/brand-logo.png",
+  requireInteraction = false,
 ) => {
   if (
     typeof window === "undefined" ||
@@ -16,17 +18,18 @@ export const showBrowserNotification = async (
       try {
         await registration.showNotification(title, {
           body,
-          icon: "/brand-logo.png",
-          badge: "/brand-logo.png",
+          icon,
+          badge: icon,
           data: { url },
           tag,
+          requireInteraction,
         });
         return true;
       } catch {
         // Fall back to the page notification when a browser does not support SW notifications.
       }
     }
-    new Notification(title, { body, tag });
+    new Notification(title, { body, icon, tag, requireInteraction });
     return true;
   } catch {
     return false;

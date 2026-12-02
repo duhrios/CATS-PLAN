@@ -60,6 +60,11 @@ export function OperatorNotifications() {
   const [role, setRole] = useState(getAuthenticatedRole);
   const [alarmQueue, setAlarmQueue] = useState<Reservation[]>([]);
   const [alarmIndex, setAlarmIndex] = useState(0);
+  const [desktopNotificationPermission, setDesktopNotificationPermission] =
+    useState<NotificationPermission>(() =>
+      typeof Notification === "undefined" ? "default" : Notification.permission,
+    );
+  const [desktopNotificationError, setDesktopNotificationError] = useState("");
   const alarmQueueRef = useRef<Reservation[]>([]);
   const alertedReservationsRef = useRef(new Set<number>());
   const requestCountsRef = useRef(new Map<number, CartMovement>());
@@ -78,6 +83,7 @@ export function OperatorNotifications() {
   );
   const alarm = alarmQueue[alarmIndex] ?? null;
   const isStaff = role === "admin" || role === "operator";
+  const hasActiveAlarm = Boolean(alarm && isStaff);
   const currentMinutes = (() => {
     const current = new Date(now);
     return current.getHours() * 60 + current.getMinutes();
@@ -139,6 +145,34 @@ export function OperatorNotifications() {
       currentMinutes > timeInMinutes(reservation.start),
     );
     removeAlarm(reservation.id);
+  };
+  const enableDesktopNotifications = async () => {
+    if (typeof Notification === "undefined") return;
+    setDesktopNotificationError("");
+    try {
+      const permission = await Notification.requestPermission();
+      setDesktopNotificationPermission(permission);
+      if (permission !== "granted") {
+        setDesktopNotificationError(
+          "O Windows não poderá exibir avisos enquanto a permissão estiver bloqueada.",
+        );
+      } else if (alarm) {
+        void showBrowserNotification(
+          "Alerta de movimentação",
+          `${alarm.cart} · ${alarm.start}–${alarm.end} · ${alarm.room} · ${alarm.teacher}`,
+          "/operador",
+          `movement-alert-${alarm.id}`,
+          "/brand-logo-alert.svg",
+          true,
+        );
+      }
+    } catch (error) {
+      setDesktopNotificationError(
+        error instanceof Error
+          ? `Não foi possível ativar os avisos: ${error.message}`
+          : "Não foi possível ativar os avisos do Windows.",
+      );
+    }
   };
 
   useEffect(() => {
@@ -271,6 +305,16 @@ export function OperatorNotifications() {
     alarmQueueRef.current = nextQueue;
     if (shouldPlayAlert) setAlarmIndex(0);
     setAlarmQueue(nextQueue);
+    requestedReservations.forEach((reservation) => {
+      void showBrowserNotification(
+        "Pedido de movimentação",
+        `${reservation.cart} · ${reservation.start}–${reservation.end} · ${reservation.room} · ${reservation.teacher}`,
+        "/operador",
+        `movement-request-${reservation.id}`,
+        "/brand-logo-alert.svg",
+        true,
+      );
+    });
   }, [isStaff, movements, today]);
 
   useEffect(() => {
@@ -330,6 +374,16 @@ export function OperatorNotifications() {
     alarmQueueRef.current = nextQueue;
     if (shouldPlayAlert) setAlarmIndex(0);
     setAlarmQueue(nextQueue);
+    newReservations.forEach((reservation) => {
+      void showBrowserNotification(
+        "Alerta de movimentação",
+        `${reservation.cart} · ${reservation.start}–${reservation.end} · ${reservation.room} · ${reservation.teacher}`,
+        "/operador",
+        `movement-alert-${reservation.id}`,
+        "/brand-logo-alert.svg",
+        true,
+      );
+    });
   }, [
     isStaff,
     now,
@@ -372,6 +426,52 @@ export function OperatorNotifications() {
     () => () => stopAlarm(),
     [],
   );
+
+  useEffect(() => {
+    if (!hasActiveAlarm || typeof document === "undefined") return;
+    const originalTitle = document.title;
+    const iconLinks = Array.from(
+      document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'),
+    );
+    const createdIconLink = iconLinks.length === 0;
+    const links = createdIconLink
+      ? [document.createElement("link")]
+      : iconLinks;
+    if (createdIconLink) {
+      links[0].rel = "icon";
+      document.head.appendChild(links[0]);
+    }
+    const originalIcons = links.map((link) => link.href);
+    links.forEach((link) => {
+      link.href = `${import.meta.env.BASE_URL}brand-logo-alert.svg`;
+    });
+    if (typeof navigator.setAppBadge === "function") {
+      void navigator.setAppBadge(1).catch((error: unknown) => {
+        console.warn("Não foi possível destacar o ícone do aplicativo.", error);
+      });
+    }
+    const alertTitle = "🔔 Alerta de movimentação · Controle de Carrinhos";
+    const attentionTitle = "⚠️ MOVIMENTAÇÃO PENDENTE · Controle de Carrinhos";
+    document.title = alertTitle;
+    const titleTimer = window.setInterval(() => {
+      document.title =
+        document.title === alertTitle ? attentionTitle : alertTitle;
+    }, 1000);
+
+    return () => {
+      window.clearInterval(titleTimer);
+      document.title = originalTitle;
+      if (typeof navigator.clearAppBadge === "function") {
+        void navigator.clearAppBadge().catch((error: unknown) => {
+          console.warn("Não foi possível remover o destaque do ícone.", error);
+        });
+      }
+      links.forEach((link, index) => {
+        if (createdIconLink) link.remove();
+        else link.href = originalIcons[index];
+      });
+    };
+  }, [hasActiveAlarm]);
 
   useEffect(
     () =>
@@ -523,6 +623,32 @@ export function OperatorNotifications() {
               ? "Uma movimentação está próxima do horário."
               : "Há um carrinho aguardando para ser levado à sala."}
           </p>
+          {desktopNotificationPermission === "default" &&
+            typeof Notification !== "undefined" && (
+              <div className="mt-2 space-y-1">
+                <button
+                  type="button"
+                  onClick={() => void enableDesktopNotifications()}
+                  className="rounded-full border border-orange-300 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-900 transition hover:bg-orange-100"
+                >
+                  Ativar aviso do Windows
+                </button>
+                <p className="text-[11px] text-slate-600">
+                  O Windows mostrará uma notificação; navegadores não permitem
+                  sobrepor outros programas com esta tela.
+                </p>
+              </div>
+            )}
+          {desktopNotificationPermission === "denied" && (
+            <p className="mt-2 text-xs text-orange-800">
+              Avisos do Windows bloqueados. Libere as notificações deste site no navegador.
+            </p>
+          )}
+          {desktopNotificationError && (
+            <p role="alert" className="mt-2 text-xs text-red-700">
+              {desktopNotificationError}
+            </p>
+          )}
         </div>
         {operatorSettings.notificationMode === "classic" && !isEarlyReminder ? (
           <div className="mt-5 space-y-3">

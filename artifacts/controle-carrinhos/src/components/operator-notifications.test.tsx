@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   playOperatorAlert: vi.fn(),
   stopAlarm: vi.fn(),
   readOperatorSettings: vi.fn(),
+  showBrowserNotification: vi.fn(async () => true),
 }));
 
 vi.mock("@/lib/campus-data", () => ({
@@ -37,7 +38,7 @@ vi.mock("@/lib/notification-settings", () => ({
 
 vi.mock("@/lib/browser-notifications", () => ({
   openSyncChannel: () => null,
-  showBrowserNotification: vi.fn(async () => true),
+  showBrowserNotification: mocks.showBrowserNotification,
 }));
 
 vi.mock("@/lib/movement-notifications", () => ({
@@ -125,6 +126,65 @@ describe("global movement reminder", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("highlights the app icon and title while a movement alert is active", async () => {
+    const originalTitle = document.title;
+    const originalIcons = Array.from(
+      document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'),
+      (link) => link.href,
+    );
+    render(<OperatorNotifications />);
+
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(document.title).toContain("Alerta de movimentação");
+    expect(
+      document.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.href,
+    ).toContain("brand-logo-alert.svg");
+
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    expect(document.title).toBe(originalTitle);
+    expect(
+      Array.from(
+        document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'),
+        (link) => link.href,
+      ),
+    ).toEqual(originalIcons);
+  });
+
+  it("sends a Windows notification for due movement alarms", async () => {
+    render(<OperatorNotifications />);
+
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    await waitFor(() => expect(mocks.showBrowserNotification).toHaveBeenCalledWith(
+      "Alerta de movimentação",
+      expect.stringContaining("Carrinho A"),
+      "/operador",
+      `movement-alert-${reservation.id}`,
+      "/brand-logo-alert.svg",
+      true,
+    ));
+  });
+
+  it("lets staff enable desktop alerts and immediately notifies the current alarm", async () => {
+    const requestPermission = vi.fn().mockResolvedValue("granted");
+    vi.stubGlobal("Notification", { permission: "default", requestPermission });
+    render(<OperatorNotifications />);
+
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ativar aviso do Windows" }));
+
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledOnce());
+    await waitFor(() => expect(mocks.showBrowserNotification).toHaveBeenCalledWith(
+      "Alerta de movimentação",
+      expect.stringContaining("Carrinho A"),
+      "/operador",
+      `movement-alert-${reservation.id}`,
+      "/brand-logo-alert.svg",
+      true,
+    ));
+    expect(screen.queryByRole("button", { name: "Ativar aviso do Windows" })).toBeNull();
   });
 
   it.each(["operator", "admin"] as const)(
