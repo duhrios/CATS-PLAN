@@ -25,6 +25,12 @@ import {
   playOperatorAlert,
   subscribeToOperatorAudioErrors,
 } from "@/lib/operator-audio";
+import {
+  hideNativeMovementAlert,
+  onNativeMovementAlertEvent,
+  probeNativeMovementAlert,
+  showNativeMovementAlert,
+} from "@/lib/native-movement-alert";
 
 const operatorSettingsStorageKey = "controle-carrinhos-operator-settings";
 
@@ -38,22 +44,47 @@ export function OperatorSettingsPage({
   const [toneUploadError, setToneUploadError] = useState("");
   const [isTestingAlert, setIsTestingAlert] = useState(false);
   const [isTestingScreen, setIsTestingScreen] = useState(false);
+  const [isTestingScreenLoading, setIsTestingScreenLoading] = useState(false);
+  const [nativeTestAlertId, setNativeTestAlertId] = useState<number | null>(null);
   const toneFileInputRef = useRef<HTMLInputElement>(null);
   const testAlertStopRef = useRef<(() => void) | null>(null);
   const testAlertTimeoutRef = useRef<number | null>(null);
+  const nativeTestAlertIdRef = useRef<number | null>(null);
+  const isMountedRef = useRef(true);
   useEffect(
     () => subscribeToOperatorAudioErrors((message) => toast.error(message)),
     [],
   );
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
       testAlertStopRef.current?.();
       if (testAlertTimeoutRef.current !== null) {
         window.clearTimeout(testAlertTimeoutRef.current);
       }
-    },
+      if (nativeTestAlertIdRef.current !== null) {
+        void hideNativeMovementAlert(String(nativeTestAlertIdRef.current));
+      }
+    };
+  }, []);
+  useEffect(
+    () => onNativeMovementAlertEvent((event) => {
+      if (event.alertId !== String(nativeTestAlertIdRef.current)) return;
+      nativeTestAlertIdRef.current = null;
+      setNativeTestAlertId(null);
+      if (event.action === "host-unavailable") setIsTestingScreen(true);
+    }),
     [],
   );
+  const closeScreenTest = () => {
+    setIsTestingScreen(false);
+    const alertId = nativeTestAlertIdRef.current;
+    if (alertId === null) return;
+    nativeTestAlertIdRef.current = null;
+    setNativeTestAlertId(null);
+    void hideNativeMovementAlert(String(alertId));
+  };
   const stopTestAlert = () => {
     testAlertStopRef.current?.();
     testAlertStopRef.current = null;
@@ -61,7 +92,54 @@ export function OperatorSettingsPage({
       window.clearTimeout(testAlertTimeoutRef.current);
       testAlertTimeoutRef.current = null;
     }
+    closeScreenTest();
     setIsTestingAlert(false);
+  };
+  const testScreen = async () => {
+    if (isTestingScreenLoading || nativeTestAlertIdRef.current !== null) return;
+    setIsTestingScreenLoading(true);
+    setIsTestingScreen(false);
+    const alertId = -Math.floor(Math.random() * 2_000_000_000) - 1;
+    try {
+      if (await probeNativeMovementAlert()) {
+        if (!isMountedRef.current) return;
+        nativeTestAlertIdRef.current = alertId;
+        const displayed = await showNativeMovementAlert({
+          id: alertId,
+          cart: "Carrinho A",
+          start: "10:20",
+          end: "11:05",
+          className: "Prévia de tela",
+          room: "Sala 12",
+          teacher: "Teste · nenhuma movimentação será registrada",
+          isEarlyReminder: false,
+          queueIndex: 1,
+          queueCount: 1,
+        });
+        if (!isMountedRef.current) {
+          if (displayed) void hideNativeMovementAlert(String(alertId));
+          return;
+        }
+        if (displayed) {
+          if (nativeTestAlertIdRef.current === alertId) {
+            setNativeTestAlertId(alertId);
+          }
+          return;
+        }
+        nativeTestAlertIdRef.current = null;
+        void hideNativeMovementAlert(String(alertId));
+      }
+      if (isMountedRef.current) setIsTestingScreen(true);
+    } catch (error) {
+      console.warn("Não foi possível testar a tela de alerta nativa.", error);
+      if (nativeTestAlertIdRef.current === alertId) {
+        nativeTestAlertIdRef.current = null;
+        void hideNativeMovementAlert(String(alertId));
+      }
+      if (isMountedRef.current) setIsTestingScreen(true);
+    } finally {
+      if (isMountedRef.current) setIsTestingScreenLoading(false);
+    }
   };
   const testAlert = () => {
     stopTestAlert();
@@ -163,16 +241,21 @@ export function OperatorSettingsPage({
                 size="sm"
                 variant="secondary"
                 className="flex-1"
-                onClick={() => setIsTestingScreen(true)}
+                onClick={() => void testScreen()}
+                disabled={isTestingScreenLoading || nativeTestAlertId !== null}
                 data-testid="button-test-alarm-screen"
               >
-                <Bell size={15} /> Testar Tela
+                <Bell size={15} /> {isTestingScreenLoading ? "Testando..." : "Testar Tela"}
               </Button>
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={stopTestAlert}
-                disabled={!isTestingAlert}
+                disabled={isTestingScreenLoading || (
+                  !isTestingAlert &&
+                  nativeTestAlertId === null &&
+                  !isTestingScreen
+                )}
                 data-testid="button-cancel-test-alert"
               >
                 <X size={15} /> Cancelar
@@ -442,14 +525,14 @@ export function OperatorSettingsPage({
                 size="sm"
                 variant="secondary"
                 className="min-h-11 flex-1"
-                onClick={() => setIsTestingScreen(false)}
+                onClick={closeScreenTest}
               >
                 OK
               </Button>
               <Button
                 size="sm"
                 className="min-h-11 flex-1"
-                onClick={() => setIsTestingScreen(false)}
+                onClick={closeScreenTest}
               >
                 Movimentar
               </Button>

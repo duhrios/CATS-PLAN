@@ -2,9 +2,24 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OperatorSettingsPage } from "./operator-settings";
 
-const { playOperatorAlert, readOperatorSettings } = vi.hoisted(() => ({
+const {
+  hideNativeMovementAlert,
+  nativeAlertEventListener,
+  onNativeMovementAlertEvent,
+  playOperatorAlert,
+  probeNativeMovementAlert,
+  readOperatorSettings,
+  showNativeMovementAlert,
+} = vi.hoisted(() => ({
+  hideNativeMovementAlert: vi.fn(),
+  nativeAlertEventListener: { current: undefined as
+    | ((event: { action: string; alertId: string }) => void)
+    | undefined },
+  onNativeMovementAlertEvent: vi.fn(),
   playOperatorAlert: vi.fn(),
+  probeNativeMovementAlert: vi.fn(),
   readOperatorSettings: vi.fn(),
+  showNativeMovementAlert: vi.fn(),
 }));
 
 vi.mock("@/lib/operator-settings", () => ({
@@ -14,6 +29,18 @@ vi.mock("@/lib/operator-settings", () => ({
 vi.mock("@/lib/operator-audio", () => ({
   playOperatorAlert,
   subscribeToOperatorAudioErrors: vi.fn(() => () => {}),
+}));
+
+vi.mock("@/lib/native-movement-alert", () => ({
+  hideNativeMovementAlert,
+  onNativeMovementAlertEvent: (callback: (event: { action: string; alertId: string }) => void) => {
+    nativeAlertEventListener.current = callback;
+    return () => {
+      nativeAlertEventListener.current = undefined;
+    };
+  },
+  probeNativeMovementAlert,
+  showNativeMovementAlert,
 }));
 
 const baseSettings = {
@@ -34,6 +61,10 @@ describe("operator custom tone settings", () => {
     vi.clearAllMocks();
     readOperatorSettings.mockReturnValue(baseSettings);
     playOperatorAlert.mockReturnValue(vi.fn());
+    probeNativeMovementAlert.mockResolvedValue(false);
+    showNativeMovementAlert.mockResolvedValue(false);
+    hideNativeMovementAlert.mockResolvedValue(undefined);
+    nativeAlertEventListener.current = undefined;
   });
 
   it("uses a styled file picker and saves a selected audio file", async () => {
@@ -139,12 +170,12 @@ describe("operator custom tone settings", () => {
     expect(screen.getByTestId("button-cancel-test-alert")).toBeDisabled();
   });
 
-  it("previews the movement alarm screen without playing sound or registering movement", () => {
+  it("previews the movement alarm screen in the app when the native host is unavailable", async () => {
     render(<OperatorSettingsPage embedded />);
 
     fireEvent.click(screen.getByRole("button", { name: "Testar Tela" }));
 
-    const preview = screen.getByRole("alertdialog");
+    const preview = await screen.findByRole("alertdialog");
     expect(preview).toHaveTextContent(
       "Prévia de tela. Nenhuma movimentação será registrada.",
     );
@@ -156,6 +187,52 @@ describe("operator custom tone settings", () => {
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(playOperatorAlert).not.toHaveBeenCalled();
+    expect(probeNativeMovementAlert).toHaveBeenCalledOnce();
+    expect(showNativeMovementAlert).not.toHaveBeenCalled();
+  });
+
+  it("opens the Windows alert preview when the native host is installed", async () => {
+    probeNativeMovementAlert.mockResolvedValue(true);
+    showNativeMovementAlert.mockResolvedValue(true);
+    render(<OperatorSettingsPage embedded />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Testar Tela" }));
+
+    await waitFor(() => expect(showNativeMovementAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cart: "Carrinho A",
+        start: "10:20",
+        end: "11:05",
+        className: "Prévia de tela",
+        room: "Sala 12",
+        teacher: "Teste · nenhuma movimentação será registrada",
+        isEarlyReminder: false,
+        queueIndex: 1,
+        queueCount: 1,
+      }),
+    ));
+    const [{ id }] = showNativeMovementAlert.mock.calls[0];
+    expect(id).toBeLessThan(0);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("button-cancel-test-alert"));
+
+    expect(hideNativeMovementAlert).toHaveBeenCalledWith(String(id));
+    expect(playOperatorAlert).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the in-app preview if the native alert cannot be displayed", async () => {
+    probeNativeMovementAlert.mockResolvedValue(true);
+    showNativeMovementAlert.mockResolvedValue(false);
+    render(<OperatorSettingsPage embedded />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Testar Tela" }));
+
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "Prévia de tela. Nenhuma movimentação será registrada.",
+    );
+    const [{ id }] = showNativeMovementAlert.mock.calls[0];
+    expect(hideNativeMovementAlert).toHaveBeenCalledWith(String(id));
   });
 
   it("keeps the sound test separate from the screen preview", () => {
