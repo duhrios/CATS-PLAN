@@ -43,7 +43,11 @@ import {
   playOperatorAlert,
   subscribeToOperatorAudioErrors,
 } from "@/lib/operator-audio";
-import { readOperatorSettings } from "@/lib/operator-settings";
+import {
+  operatorSettingsChangeEventName,
+  operatorSettingsStorageKey,
+  readOperatorSettings,
+} from "@/lib/operator-settings";
 import { toast } from "sonner";
 
 const timeInMinutes = (time: string) =>
@@ -77,6 +81,7 @@ export function OperatorNotifications() {
     useState<NotificationPermission>(() =>
       typeof Notification === "undefined" ? "default" : Notification.permission,
     );
+
   const [desktopNotificationError, setDesktopNotificationError] = useState("");
   const alarmQueueRef = useRef<Reservation[]>([]);
   const alertedReservationsRef = useRef(new Set<number>());
@@ -84,7 +89,26 @@ export function OperatorNotifications() {
   const fallbackNotifiedReservationIdsRef = useRef(new Set<number>());
   const requestCountsRef = useRef(new Map<number, CartMovement>());
   const alarmStopRef = useRef<(() => void) | null>(null);
-  const operatorSettings = useMemo(() => readOperatorSettings(), []);
+  const [operatorSettings, setOperatorSettings] = useState(readOperatorSettings);
+  const nativeAlertsEnabled =
+    operatorSettings.nativeMovementAlertEnabled !== false;
+  useEffect(() => {
+    const refreshSettings = () => setOperatorSettings(readOperatorSettings());
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === operatorSettingsStorageKey) {
+        refreshSettings();
+      }
+    };
+    window.addEventListener(operatorSettingsChangeEventName, refreshSettings);
+    window.addEventListener("storage", handleStorage);
+    return () => {
+      window.removeEventListener(
+        operatorSettingsChangeEventName,
+        refreshSettings,
+      );
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
   const today = useMemo(
     () =>
       reservations
@@ -180,7 +204,7 @@ export function OperatorNotifications() {
     );
   };
   useEffect(() => {
-    if (!isStaff) {
+    if (!isStaff || !nativeAlertsEnabled) {
       setNativeBridgeAvailable(false);
       return;
     }
@@ -196,7 +220,7 @@ export function OperatorNotifications() {
     return () => {
       active = false;
     };
-  }, [isStaff]);
+  }, [isStaff, nativeAlertsEnabled]);
 
   useEffect(() => {
     if (!alarm || !isStaff) {
@@ -213,7 +237,7 @@ export function OperatorNotifications() {
         active = false;
       };
     }
-    if (!nativeBridgeAvailable) {
+    if (!nativeAlertsEnabled || !nativeBridgeAvailable) {
       setNativeAlert({ reservationId, mode: "web" });
       notifyFallbackAlert(alarm);
       return () => {
@@ -257,6 +281,7 @@ export function OperatorNotifications() {
   }, [
     alarm?.id,
     isStaff,
+    nativeAlertsEnabled,
     nativeBridgeAvailable,
     isEarlyReminder,
     alarmIndex,

@@ -23,6 +23,8 @@ const {
 }));
 
 vi.mock("@/lib/operator-settings", () => ({
+  operatorSettingsChangeEventName: "controle-carrinhos-operator-settings-change",
+  operatorSettingsStorageKey: "controle-carrinhos-operator-settings",
   readOperatorSettings,
 }));
 
@@ -51,6 +53,7 @@ const baseSettings = {
   customToneName: "",
   customToneUrl: "",
   alarmDurationSeconds: 5,
+  nativeMovementAlertEnabled: true,
 };
 
 describe("operator custom tone settings", () => {
@@ -168,6 +171,26 @@ describe("operator custom tone settings", () => {
     expect(screen.getByRole("button", { name: /testar som/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Testar Tela" })).toBeInTheDocument();
     expect(screen.getByTestId("button-cancel-test-alert")).toBeDisabled();
+  });
+
+  it("saves the Windows alert preference and announces the change", () => {
+    const dispatchEvent = vi.spyOn(window, "dispatchEvent");
+    render(<OperatorSettingsPage embedded />);
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /usar tela de alertas do windows/i }),
+    );
+
+    const saved = JSON.parse(
+      window.localStorage.getItem("controle-carrinhos-operator-settings") ??
+        "{}",
+    );
+    expect(saved.nativeMovementAlertEnabled).toBe(false);
+    expect(dispatchEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "controle-carrinhos-operator-settings-change",
+      }),
+    );
   });
 
   it("previews the movement alarm screen in the app when the native host is unavailable", async () => {

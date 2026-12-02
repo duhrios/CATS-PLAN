@@ -18,6 +18,8 @@ import {
   inputClass,
 } from "@/components/app-ui";
 import {
+  operatorSettingsChangeEventName,
+  operatorSettingsStorageKey,
   type OperatorSettings,
   readOperatorSettings,
 } from "@/lib/operator-settings";
@@ -31,8 +33,6 @@ import {
   probeNativeMovementAlert,
   showNativeMovementAlert,
 } from "@/lib/native-movement-alert";
-
-const operatorSettingsStorageKey = "controle-carrinhos-operator-settings";
 
 export function OperatorSettingsPage({
   embedded = false,
@@ -157,6 +157,7 @@ export function OperatorSettingsPage({
       JSON.stringify(next),
     );
     setSettings(next);
+    window.dispatchEvent(new Event(operatorSettingsChangeEventName));
   };
   const handleToneUpload = (file: File | undefined) => {
     if (!file) return;
@@ -262,6 +263,32 @@ export function OperatorSettingsPage({
               </Button>
             </div>
           )}
+          <Field
+            label="Janela de alerta do Windows"
+            hint="Quando ativada e a extensão estiver instalada, os alertas aparecem no Windows. Se a extensão não estiver disponível, o app usa a própria tela."
+          >
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[hsl(var(--border))] p-3 text-sm">
+              <input
+                type="checkbox"
+                checked={settings.nativeMovementAlertEnabled}
+                onChange={(event) =>
+                  saveSettings({
+                    ...settings,
+                    nativeMovementAlertEnabled: event.target.checked,
+                  })
+                }
+                className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]"
+              />
+              <span>
+                <span className="block font-semibold">
+                  Usar tela de alertas do Windows
+                </span>
+                <span className="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">
+                  Desative para manter os alertas somente dentro do app.
+                </span>
+              </span>
+            </label>
+          </Field>
           <Field
             label={
               <span className="inline-flex items-center gap-1.5">

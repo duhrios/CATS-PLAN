@@ -1,4 +1,6 @@
-const operatorSettingsStorageKey = "controle-carrinhos-operator-settings";
+export const operatorSettingsStorageKey = "controle-carrinhos-operator-settings";
+export const operatorSettingsChangeEventName =
+  "controle-carrinhos-operator-settings-change";
 
 export type OperatorSettings = {
   volume: number;
@@ -8,6 +10,7 @@ export type OperatorSettings = {
   customToneName: string;
   customToneUrl: string;
   alarmDurationSeconds: number;
+  nativeMovementAlertEnabled: boolean;
 };
 
 const defaultOperatorSettings: OperatorSettings = {
@@ -18,6 +21,7 @@ const defaultOperatorSettings: OperatorSettings = {
   customToneName: "",
   customToneUrl: "",
   alarmDurationSeconds: 5,
+  nativeMovementAlertEnabled: true,
 };
 
 export const readOperatorSettings = (): OperatorSettings => {
@@ -31,6 +35,8 @@ export const readOperatorSettings = (): OperatorSettings => {
       ...parsed,
       notificationMode:
         parsed.notificationMode === "classic" ? "classic" : "selection",
+      nativeMovementAlertEnabled:
+        parsed.nativeMovementAlertEnabled !== false,
       alarmDurationSeconds: Math.max(
         5,
         Number(parsed.alarmDurationSeconds ?? 5),

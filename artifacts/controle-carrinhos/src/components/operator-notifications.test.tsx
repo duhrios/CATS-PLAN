@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   playOperatorAlert: vi.fn(),
   stopAlarm: vi.fn(),
   readOperatorSettings: vi.fn(),
+  operatorSettingsChangeEventName: "controle-carrinhos-operator-settings-change",
+  operatorSettingsStorageKey: "controle-carrinhos-operator-settings",
   showBrowserNotification: vi.fn(async () => true),
   probeNativeMovementAlert: vi.fn(async () => false),
   showNativeMovementAlert: vi.fn(async () => false),
@@ -70,6 +72,8 @@ vi.mock("@/lib/operator-audio", () => ({
 }));
 
 vi.mock("@/lib/operator-settings", () => ({
+  operatorSettingsChangeEventName: mocks.operatorSettingsChangeEventName,
+  operatorSettingsStorageKey: mocks.operatorSettingsStorageKey,
   readOperatorSettings: mocks.readOperatorSettings,
 }));
 
@@ -137,6 +141,7 @@ describe("global movement reminder", () => {
       customToneName: "",
       customToneUrl: "",
       alarmDurationSeconds: 8,
+      nativeMovementAlertEnabled: true,
     });
     mocks.playOperatorAlert.mockReturnValue(mocks.stopAlarm);
     mocks.probeNativeMovementAlert.mockResolvedValue(false);
@@ -172,6 +177,41 @@ describe("global movement reminder", () => {
         (link) => link.href,
       ),
     ).toEqual(originalIcons);
+  });
+
+  it("switches to the in-app alert when native alerts are disabled", async () => {
+    mocks.probeNativeMovementAlert.mockResolvedValue(true);
+    mocks.showNativeMovementAlert.mockResolvedValue(true);
+    const settings = {
+      volume: 55,
+      vibration: false,
+      tone: "double",
+      notificationMode: "selection",
+      customToneName: "",
+      customToneUrl: "",
+      alarmDurationSeconds: 8,
+      nativeMovementAlertEnabled: true,
+    };
+    mocks.readOperatorSettings.mockReturnValue(settings);
+    render(<OperatorNotifications />);
+
+    await waitFor(() =>
+      expect(mocks.showNativeMovementAlert).toHaveBeenCalledOnce(),
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+
+    mocks.readOperatorSettings.mockReturnValue({
+      ...settings,
+      nativeMovementAlertEnabled: false,
+    });
+    act(() => {
+      window.dispatchEvent(
+        new Event("controle-carrinhos-operator-settings-change"),
+      );
+    });
+
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    expect(mocks.hideNativeMovementAlert).toHaveBeenCalledWith("700");
   });
 
   it("pulses the installed app badge while an alert is waiting", async () => {

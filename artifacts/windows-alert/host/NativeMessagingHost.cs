@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -401,6 +402,7 @@ internal sealed class AlertForm : Form
         MinimumSize = new Size(560, 390);
         MaximumSize = new Size(560, 390);
         FormBorderStyle = FormBorderStyle.None;
+        SetRoundedCorners(this, 24);
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
         TopMost = true;
@@ -422,6 +424,7 @@ internal sealed class AlertForm : Form
             TabStop = false
         };
         closeButton.FlatAppearance.BorderSize = 0;
+        SetRoundedCorners(closeButton, 16);
         closeButton.Click += delegate { RequestAction("acknowledge"); };
         Controls.Add(closeButton);
 
@@ -455,7 +458,16 @@ internal sealed class AlertForm : Form
             Width = 512,
             Height = 164,
             BackColor = Color.White,
-            BorderStyle = BorderStyle.FixedSingle
+            BorderStyle = BorderStyle.None
+        };
+        SetRoundedCorners(card, 18);
+        card.Paint += delegate(object sender, PaintEventArgs eventArgs)
+        {
+            eventArgs.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = CreateRoundedRectanglePath(
+                new Rectangle(0, 0, card.Width - 1, card.Height - 1), 18))
+            using (var pen = new Pen(Color.FromArgb(226, 232, 240), 1F))
+                eventArgs.Graphics.DrawPath(pen, path);
         };
         Controls.Add(card);
 
@@ -470,6 +482,7 @@ internal sealed class AlertForm : Form
             TextAlign = ContentAlignment.MiddleCenter,
             Font = new Font("Segoe UI", 9F, FontStyle.Bold)
         };
+        SetRoundedCorners(cartLabel, 13);
         card.Controls.Add(cartLabel);
 
         queueLabel = new Label
@@ -585,7 +598,43 @@ internal sealed class AlertForm : Form
         };
         button.FlatAppearance.BorderColor = Color.FromArgb(147, 197, 253);
         button.FlatAppearance.BorderSize = 1;
+        SetRoundedCorners(button, 12);
         return button;
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            parameters.ClassStyle |= 0x00020000;
+            return parameters;
+        }
+    }
+
+    private static void SetRoundedCorners(Control control, int radius)
+    {
+        using (var path = CreateRoundedRectanglePath(
+            new Rectangle(0, 0, control.Width, control.Height), radius))
+            control.Region = new Region(path);
+    }
+
+    private static GraphicsPath CreateRoundedRectanglePath(
+        Rectangle bounds,
+        int radius)
+    {
+        var path = new GraphicsPath();
+        var diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+        var arc = new Rectangle(bounds.Left, bounds.Top, diameter, diameter);
+        path.AddArc(arc, 180, 90);
+        arc.X = bounds.Right - diameter;
+        path.AddArc(arc, 270, 90);
+        arc.Y = bounds.Bottom - diameter;
+        path.AddArc(arc, 0, 90);
+        arc.X = bounds.Left;
+        path.AddArc(arc, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 
     private void PlaceOnPwaScreen()
