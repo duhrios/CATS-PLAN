@@ -537,8 +537,21 @@ export function ConfigurationPage() {
       const withIds = imported.map((reservation, index) => ({ ...reservation, id: nextId + index + 1 }));
       const nextReservations = [...reservations.filter((reservation) => reservation.kind !== "Aula"), ...withIds];
       await replaceSharedReservations(nextReservations);
-      replaceReservations(await loadSharedReservations());
       const suffix = errors.length ? ` Linhas ignoradas: ${errors.join(", ")}.` : "";
+      try {
+        replaceReservations(await loadSharedReservations());
+      } catch (error) {
+        replaceReservations((current) => [
+          ...current.filter((reservation) => reservation.kind !== "Aula"),
+          ...withIds,
+        ]);
+        window.alert(
+          `${withIds.length} agendamento(s) foram salvos, mas a tela não pôde ser atualizada agora.${suffix} ${
+            error instanceof Error ? error.message : ""
+          }`.trim(),
+        );
+        return;
+      }
       window.alert(`${withIds.length} agendamento(s) importado(s).${suffix}`);
     } catch (error) {
       window.alert(error instanceof Error ? error.message : "Não foi possível importar a planilha.");

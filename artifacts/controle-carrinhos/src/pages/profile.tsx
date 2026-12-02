@@ -275,14 +275,30 @@ export function TeacherProfilePage({ admin = false }: { admin?: boolean }) {
   };
 
   const deleteSelectedOperators = async () => {
+    const selectedIds = selectedOperatorIds;
+    if (selectedIds.length === 0) return;
     setStaffActionError("");
+    setStaffAccountsError("");
+    const results = await Promise.allSettled(selectedIds.map((id) => deleteStaffAccount(id)));
+    const failedIds = selectedIds.filter((_, index) => results[index].status === "rejected");
+    setSelectedOperatorIds(failedIds);
+    if (failedIds.length > 0) {
+      const firstFailure = results.find((result) => result.status === "rejected");
+      const details = firstFailure?.status === "rejected" && firstFailure.reason instanceof Error
+        ? ` ${firstFailure.reason.message}`
+        : "";
+      setStaffActionError(
+        `${selectedIds.length - failedIds.length} de ${selectedIds.length} contas foram excluídas; as demais falharam.${details}`,
+      );
+    }
     try {
-      await Promise.all(selectedOperatorIds.map((id) => deleteStaffAccount(id)));
-      setSelectedOperatorIds([]);
       await refreshStaffAccounts();
     } catch (cause) {
-      setStaffActionError(cause instanceof Error ? cause.message : "Não foi possível excluir as contas selecionadas.");
-      await refreshStaffAccounts().catch(() => undefined);
+      setStaffAccountsError(
+        cause instanceof Error
+          ? `As exclusões foram processadas, mas a lista não pôde ser atualizada: ${cause.message}`
+          : "As exclusões foram processadas, mas a lista não pôde ser atualizada.",
+      );
     }
   };
 

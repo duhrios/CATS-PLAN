@@ -3387,6 +3387,7 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
     teacherAccounts = [],
     campusSettings = defaultCampusSettings,
     replaceReservations,
+    deleteReservation,
     updateReserveUnitAssignments,
     rememberReserveResponsiblePerson,
   } = useCampusData();
@@ -3620,18 +3621,10 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
   const moveReservation = async (reservation: Reservation) => {
     if (readOnly) throw new Error("A visualização da planilha é somente para consulta.");
     const { id, status: _status, ...data } = reservation;
-    await saveSharedReservation(data, id);
-    const synchronizedReservations = await loadSharedReservations().catch(() => null);
-    if (synchronizedReservations) {
-      replaceReservations(synchronizedReservations);
-    } else {
-      replaceReservations(
-        reservations.map((current) =>
-          current.id === id ? reservation : current,
-        ),
-      );
-      void requestSharedReservationsRefresh();
-    }
+    const savedId = await saveSharedReservation(data, id);
+    replaceReservations((current) =>
+      current.map((item) => item.id === id ? { ...reservation, id: savedId } : item),
+    );
   };
   const createReservationFromSheet = async (
     reservation: Omit<Reservation, "id" | "status">,
@@ -3669,8 +3662,11 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
     if (readOnly || !canDirectBook) {
       throw new Error("Somente a administração pode criar reservas diretamente na planilha.");
     }
-    await saveSharedReservation(reservation);
-    replaceReservations(await loadSharedReservations());
+    const savedId = await saveSharedReservation(reservation);
+    replaceReservations((current) => [
+      { ...reservation, id: savedId, status: "Aguardando" },
+      ...current.filter((item) => item.id !== savedId),
+    ]);
   };
   const updateReservationFromSheet = async (
     reservation: Omit<Reservation, "id" | "status">,
@@ -3679,15 +3675,19 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
     if (!canDirectBook) {
       throw new Error("Somente a administração pode editar agendamentos pela planilha.");
     }
-    await saveSharedReservation(reservation, id);
-    replaceReservations(await loadSharedReservations());
+    const savedId = await saveSharedReservation(reservation, id);
+    replaceReservations((current) =>
+      current.map((item) =>
+        item.id === id ? { ...reservation, id: savedId, status: item.status } : item,
+      ),
+    );
   };
   const deleteReservationFromSheet = async (reservation: Reservation) => {
     if (!canDirectBook) {
       throw new Error("Somente a administração pode excluir agendamentos pela planilha.");
     }
     await deleteSharedReservation(reservation.id);
-    replaceReservations(reservations.filter((current) => current.id !== reservation.id));
+    deleteReservation(reservation.id);
     void requestSharedReservationsRefresh();
   };
   const moveReservationsToCart = async (movedReservations: Reservation[]) => {
@@ -3704,16 +3704,10 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
       }
       throw error;
     }
-    const synchronizedReservations = await loadSharedReservations().catch(() => null);
-    if (synchronizedReservations) {
-      replaceReservations(synchronizedReservations);
-      return;
-    }
     const movedById = new Map(movedReservations.map((reservation) => [reservation.id, reservation]));
     replaceReservations(
-      reservations.map((current) => movedById.get(current.id) ?? current),
+      (current) => current.map((item) => movedById.get(item.id) ?? item),
     );
-    void requestSharedReservationsRefresh();
   };
 
   return (

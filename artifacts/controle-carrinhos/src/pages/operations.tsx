@@ -75,7 +75,6 @@ import {
 } from "@/lib/campus-data";
 import {
   deleteSharedReservation,
-  loadSharedReservations,
   saveSharedReservation,
 } from "@/lib/reservations-api";
 import { loadSharedHistory, type SavedHistoryEvent } from "@/lib/history-api";
@@ -1441,15 +1440,33 @@ export function ReservationsPage({
   };
   const handleSaveReservation = async (data: Omit<Reservation, "id" | "status">) => {
     const sharedData = { ...data, cart: recommendCart(data) };
-    const saved = saveReservation(sharedData, modal.reservation?.id);
-    if (!saved) return false;
+    const previousReservation = modal.reservation;
+    const localId = previousReservation?.id
+      ?? Math.max(...reservations.map((reservation) => reservation.id), 0) + 1;
+    if (!saveReservation(sharedData, previousReservation?.id)) return false;
     try {
-      await saveSharedReservation(sharedData, modal.reservation?.id);
-      replaceReservations(await loadSharedReservations());
+      const savedId = await saveSharedReservation(sharedData, previousReservation?.id);
+      if (savedId !== localId) {
+        replaceReservations((current) =>
+          current.map((reservation) =>
+            reservation.id === localId ? { ...reservation, id: savedId } : reservation,
+          ),
+        );
+      }
       setModal({ open: false });
       return true;
     } catch (error) {
-      replaceReservations(reservations);
+      replaceReservations((current) => {
+        const withoutAttempt = current.filter((reservation) => reservation.id !== localId);
+        if (!previousReservation) return withoutAttempt;
+        const previousIndex = withoutAttempt.findIndex(
+          (reservation) => reservation.id === previousReservation.id,
+        );
+        if (previousIndex < 0) return [previousReservation, ...withoutAttempt];
+        return withoutAttempt.map((reservation) =>
+          reservation.id === previousReservation.id ? previousReservation : reservation,
+        );
+      });
       return error instanceof Error
         ? `Não foi possível salvar na agenda compartilhada: ${error.message}`
         : "Não foi possível salvar na agenda compartilhada.";

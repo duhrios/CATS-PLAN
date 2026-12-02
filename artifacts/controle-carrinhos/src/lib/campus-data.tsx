@@ -997,7 +997,9 @@ type CampusDataValue = {
   reservations: Reservation[];
   reservationsSyncError: string | null;
   operationalStateSyncError: string | null;
-  replaceReservations: (next: Reservation[]) => void;
+  replaceReservations: (
+    next: Reservation[] | ((current: Reservation[]) => Reservation[]),
+  ) => void;
   saveReservation: (
     data: Omit<Reservation, "id" | "status">,
     id?: number,
@@ -1066,16 +1068,20 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
         }) as Reservation,
     ),
   );
+  const reservationsRef = useRef(reservations);
+  const reservationsRevisionRef = useRef(0);
   const [reservationsSyncError, setReservationsSyncError] = useState<string | null>(null);
   useEffect(() => {
     if (import.meta.env.MODE === "test") return;
     let active = true;
     const syncReservations = () => {
       if (!getAuthenticatedRole()) return Promise.resolve();
+      const revisionAtStart = reservationsRevisionRef.current;
       return loadSharedReservations()
         .then((sharedReservations) => {
-          if (!active) return;
+          if (!active || reservationsRevisionRef.current !== revisionAtStart) return;
           const serializedReservations = JSON.stringify(sharedReservations);
+          reservationsRef.current = sharedReservations;
           setReservations((currentReservations) =>
             JSON.stringify(currentReservations) === serializedReservations
               ? currentReservations
@@ -1105,6 +1111,8 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
       if (getAuthenticatedRole()) {
         void refreshReservations();
       } else {
+        reservationsRevisionRef.current += 1;
+        reservationsRef.current = [];
         setReservations([]);
         window.localStorage.removeItem(reservationStorageKey);
       }
@@ -1645,6 +1653,8 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
     next: Reservation[],
     change?: { type: "created" | "updated" | "deleted"; reservation?: Reservation },
   ) => {
+    reservationsRevisionRef.current += 1;
+    reservationsRef.current = next;
     setReservations(next);
     window.localStorage.setItem(reservationStorageKey, JSON.stringify(next));
     if (change) {
@@ -1668,13 +1678,16 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
       if (event.key !== reservationStorageKey || !event.newValue) return;
       try {
         const parsed = JSON.parse(event.newValue) as Partial<Reservation>[];
-        setReservations(parsed.map((item) => ({
+        const next = parsed.map((item) => ({
           ...item,
           segment: item.segment ?? "Fundamental 2",
           subject: item.subject ?? "",
           kind: item.kind ?? "Aula",
           quantity: item.quantity ?? 1,
-        })) as Reservation[]);
+        })) as Reservation[];
+        reservationsRevisionRef.current += 1;
+        reservationsRef.current = next;
+        setReservations(next);
       } catch {
         // Ignore malformed data written by an older or interrupted session.
       }
@@ -1775,15 +1788,20 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
       ? superAdmins
       : initialAdminAccounts.filter((account) => account.isSuperAdmin);
     if (kind === "reservations" || kind === "history" || kind === "factory") {
-      persistReservations([]);
-      persistMovements([]);
-      if (import.meta.env.MODE !== "test") {
+      if (import.meta.env.MODE === "test") {
+        persistReservations([]);
+        persistMovements([]);
+      } else {
         void clearSharedReservations()
           .then(() =>
             kind === "history" || kind === "factory"
               ? clearSharedHistory()
               : undefined,
           )
+          .then(() => {
+            persistReservations([]);
+            persistMovements([]);
+          })
           .catch((error: unknown) => {
             setReservationsSyncError(
               error instanceof Error
@@ -1996,15 +2014,19 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
     });
     return true;
   };
-  const replaceReservations = (next: Reservation[]) => {
-    persistReservations(next, {
+  const replaceReservations = (
+    next: Reservation[] | ((current: Reservation[]) => Reservation[]),
+  ) => {
+    const updated = typeof next === "function" ? next(reservationsRef.current) : next;
+    persistReservations(updated, {
       type: "updated",
-      reservation: next[0],
+      reservation: updated[0],
     });
   };
   const deleteReservation = (id: number) => {
-    const reservation = reservations.find((item) => item.id === id);
-    persistReservations(reservations.filter((item) => item.id !== id), { type: "deleted", reservation });
+    const currentReservations = reservationsRef.current;
+    const reservation = currentReservations.find((item) => item.id === id);
+    persistReservations(currentReservations.filter((item) => item.id !== id), { type: "deleted", reservation });
     persistMovements(movements.filter((item) => item.reservationId !== id));
   };
 

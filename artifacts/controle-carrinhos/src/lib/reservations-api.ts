@@ -47,6 +47,11 @@ const requireResponse = async (response: Response) => {
   throw new Error(body?.error ?? `Falha na API (${response.status}).`);
 };
 
+const loadSharedCarts = async () => {
+  const response = await requireResponse(await fetch("/api/carts", { cache: "no-store" }));
+  return response.json() as Promise<CartRecord[]>;
+};
+
 const fromRecord = (item: ReservationRecord): Reservation => ({
   id: item.id,
   teacher: item.teacherName,
@@ -75,12 +80,11 @@ export async function loadSharedReservations(): Promise<Reservation[]> {
   return records.map(fromRecord);
 }
 
-export async function saveSharedReservation(
+const saveSharedReservationWithCarts = async (
   reservation: Omit<Reservation, "id" | "status">,
-  id?: number,
-): Promise<void> {
-  const cartsResponse = await requireResponse(await fetch("/api/carts", { cache: "no-store" }));
-  const carts = await cartsResponse.json() as CartRecord[];
+  id: number | undefined,
+  carts: CartRecord[],
+): Promise<number> => {
   const cart = carts.find((item) =>
     reservation.kind === "Reserva"
       ? item.code === "A"
@@ -112,18 +116,31 @@ export async function saveSharedReservation(
       }),
     },
   ));
-  await response.json();
+  const saved = await response.json() as { id?: number };
+  const savedId = saved.id ?? id;
+  if (!Number.isInteger(savedId) || !savedId) {
+    throw new Error("A API não confirmou o identificador do agendamento salvo.");
+  }
+  return savedId;
+};
+
+export async function saveSharedReservation(
+  reservation: Omit<Reservation, "id" | "status">,
+  id?: number,
+): Promise<number> {
+  return saveSharedReservationWithCarts(reservation, id, await loadSharedCarts());
 }
 
 export async function moveSharedReservationsToCart(
   reservations: Reservation[],
 ): Promise<void> {
+  const carts = await loadSharedCarts();
   let movedCount = 0;
   let firstError: unknown;
   for (const reservation of reservations) {
     const { id, status: _status, ...data } = reservation;
     try {
-      await saveSharedReservation(data, id);
+      await saveSharedReservationWithCarts(data, id, carts);
       movedCount += 1;
     } catch (error) {
       firstError ??= error;
@@ -166,27 +183,35 @@ const reservationKey = (reservation: Reservation) => [
 export async function replaceSharedReservations(next: Reservation[]): Promise<void> {
   const existing = await loadSharedReservations();
   const nextLessons = next.filter((reservation) => reservation.kind === "Aula");
-  const keysToKeep = new Set(nextLessons.map(reservationKey));
-  await Promise.all(existing
-    .filter((reservation) => reservation.kind === "Aula" && !keysToKeep.has(reservationKey(reservation)))
-    .map((reservation) => deleteSharedReservation(reservation.id)));
-
   const existingKeys = new Set(existing.map(reservationKey));
-  for (const reservation of nextLessons) {
-    if (existingKeys.has(reservationKey(reservation))) continue;
-    await saveSharedReservation({
-      teacher: reservation.teacher,
-      segment: reservation.segment,
-      subject: reservation.subject,
-      className: reservation.className,
-      room: reservation.room,
-      period: reservation.period,
-      date: reservation.date,
-      start: reservation.start,
-      end: reservation.end,
-      cart: reservation.cart,
-      kind: reservation.kind,
-      quantity: reservation.quantity,
-    });
+  const additions = nextLessons.filter((reservation) => !existingKeys.has(reservationKey(reservation)));
+  if (additions.length > 0) {
+    const carts = await loadSharedCarts();
+    let savedCount = 0;
+    try {
+      for (const reservation of additions) {
+        const { id: _id, status: _status, ...data } = reservation;
+        await saveSharedReservationWithCarts(data, undefined, carts);
+        savedCount += 1;
+      }
+    } catch (error) {
+      const details = error instanceof Error ? ` ${error.message}` : "";
+      throw new Error(
+        `${savedCount} de ${additions.length} novos agendamentos foram salvos; os existentes foram mantidos.${details}`,
+      );
+    }
+  }
+
+  const nextKeys = new Set(nextLessons.map(reservationKey));
+  const obsolete = existing.filter(
+    (reservation) => reservation.kind === "Aula" && !nextKeys.has(reservationKey(reservation)),
+  );
+  try {
+    await Promise.all(obsolete.map((reservation) => deleteSharedReservation(reservation.id)));
+  } catch (error) {
+    const details = error instanceof Error ? ` ${error.message}` : "";
+    throw new Error(
+      `Os novos agendamentos foram salvos, mas não foi possível concluir a remoção dos antigos.${details}`,
+    );
   }
 }

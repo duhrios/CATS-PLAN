@@ -84,9 +84,10 @@ describe("teacher spreadsheet view", () => {
       cartSchedules: {},
       movementSettings: { allowCartATransitionScheduling: false },
       replaceReservations: vi.fn(),
+      deleteReservation: vi.fn(),
     });
     loadSharedReservations.mockResolvedValue([]);
-    saveSharedReservation.mockResolvedValue(undefined);
+    saveSharedReservation.mockImplementation(async (_reservation, id) => id ?? 100);
     deleteSharedReservation.mockResolvedValue(undefined);
     getRoomDirectory.mockReturnValue({
       floorForRoom: () => null,
@@ -1235,7 +1236,7 @@ describe("teacher spreadsheet view", () => {
       }),
       103,
     ));
-    expect(replaceReservations).toHaveBeenCalledWith([]);
+    expect(replaceReservations).toHaveBeenCalledWith(expect.any(Function));
   });
 
   it("keeps the bottom border on the last empty quick-access slot", () => {
@@ -1411,8 +1412,8 @@ describe("teacher spreadsheet view", () => {
       end: "07:45",
       cart: "Carrinho A",
     })));
-    expect(loadSharedReservations).toHaveBeenCalled();
-    expect(replaceReservations).toHaveBeenCalledWith([]);
+    expect(loadSharedReservations).not.toHaveBeenCalled();
+    expect(replaceReservations).toHaveBeenCalledWith(expect.any(Function));
     expect(screen.queryByLabelText("Nome do professor")).not.toBeInTheDocument();
     expect(screen.queryByTestId("quick-booking-panel")).not.toBeInTheDocument();
     expect(grid.style.width).toBe(`${baseGridWidth}px`);
@@ -1575,6 +1576,7 @@ describe("teacher spreadsheet view", () => {
       },
       movementSettings: { allowCartATransitionScheduling: false },
       replaceReservations,
+      deleteReservation: vi.fn(),
     });
     vi.spyOn(window, "confirm").mockReturnValue(true);
 
@@ -1584,7 +1586,7 @@ describe("teacher spreadsheet view", () => {
     }));
 
     await waitFor(() => expect(deleteSharedReservation).toHaveBeenCalledWith(92));
-    expect(replaceReservations).toHaveBeenCalledWith([]);
+    expect(getCampusData().deleteReservation).toHaveBeenCalledWith(92);
   });
 
   it("lets an administrator edit the teacher, class, and room of an existing reservation", async () => {
@@ -1645,7 +1647,7 @@ describe("teacher spreadsheet view", () => {
       room: "Sala 07",
       date: monday,
     }), 93));
-    expect(replaceReservations).toHaveBeenCalledWith([]);
+    expect(replaceReservations).toHaveBeenCalledWith(expect.any(Function));
   });
 
   it("does not offer direct booking to non-admin staff", () => {

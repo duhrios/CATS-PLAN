@@ -384,6 +384,40 @@ describe('Campus data core logic', () => {
     expect(result.current.reservations.some((item) => item.id === createdId)).toBe(false);
   });
 
+  it("applies reservation deletions to the latest local list", () => {
+    const { result } = renderHook(() => useCampusData(), { wrapper });
+    const reservation = {
+      teacher: "Professor Teste",
+      segment: "Fundamental 2" as const,
+      subject: "Física",
+      className: "9º ano A",
+      room: "Sala 10",
+      period: "Manhã" as const,
+      date: "2026-10-05",
+      start: "08:00",
+      end: "08:45",
+      cart: "Carrinho B",
+      kind: "Aula" as const,
+      quantity: 25,
+    };
+    const concurrentlyAdded = {
+      ...reservation,
+      id: 500,
+      teacher: "Outra Professora",
+      start: "09:00",
+      end: "09:45",
+      status: "Aguardando" as const,
+    };
+
+    act(() => {
+      expect(result.current.saveReservation(reservation)).toBe(true);
+      result.current.replaceReservations((current) => [...current, concurrentlyAdded]);
+      result.current.deleteReservation(1);
+    });
+
+    expect(result.current.reservations.map(({ id }) => id)).toEqual([500]);
+  });
+
   it("uses a new cart identifier when adding a replacement for a deleted cart", () => {
     const { result } = renderHook(() => useCampusData(), { wrapper });
     const cart: Omit<Cart, "id"> = {

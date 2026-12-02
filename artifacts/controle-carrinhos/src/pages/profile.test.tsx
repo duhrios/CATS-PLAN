@@ -8,6 +8,7 @@ const {
   completeRegistration,
   createAccounts,
   createStaffAccount,
+  deleteStaffAccount,
   changeTeacherPassword,
   loadAccounts,
   loadStaffAccounts,
@@ -24,6 +25,7 @@ const {
   completeRegistration: vi.fn(),
   createAccounts: vi.fn(),
   createStaffAccount: vi.fn(),
+  deleteStaffAccount: vi.fn(),
   changeTeacherPassword: vi.fn(),
   loadAccounts: vi.fn(),
   loadStaffAccounts: vi.fn(),
@@ -59,7 +61,7 @@ vi.mock("@/lib/auth-session", () => ({
 
 vi.mock("@/lib/staff-accounts", () => ({
   createStaffAccount,
-  deleteStaffAccount: vi.fn(),
+  deleteStaffAccount,
   loadStaffAccounts,
   updateStaffAccount,
 }));
@@ -430,6 +432,31 @@ describe("Teacher first access", () => {
         "href",
         "/operador/login",
       );
+    });
+
+    it("reports partial operator deletions and retains only failed selections", async () => {
+      loadStaffAccounts.mockResolvedValue([
+        { id: "14", name: "Eduardo TI", role: "operator", isSuperAdmin: false },
+        { id: "16", name: "Marina TI", role: "operator", isSuperAdmin: false },
+        { id: "15", name: "Eduardo Admin", role: "admin", isSuperAdmin: false },
+      ]);
+      deleteStaffAccount.mockImplementation((id: string) =>
+        id === "14" ? Promise.resolve() : Promise.reject(new Error("Conta em uso.")),
+      );
+      render(<TeacherProfilePage admin />);
+      expandSection("Usuários TI");
+      await screen.findByText("Eduardo TI");
+
+      fireEvent.click(screen.getByLabelText("Selecionar TI Eduardo TI"));
+      fireEvent.click(screen.getByLabelText("Selecionar TI Marina TI"));
+      fireEvent.click(screen.getByRole("button", { name: "Excluir selecionados (2)" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "1 de 2 contas foram excluídas; as demais falharam. Conta em uso.",
+      );
+      expect(deleteStaffAccount).toHaveBeenCalledTimes(2);
+      expect(screen.getByLabelText("Selecionar TI Marina TI")).toBeChecked();
+      expect(screen.getByLabelText("Selecionar TI Eduardo TI")).not.toBeChecked();
     });
 
     it("saves an administrator password through the administrator profile, not the TI profile", async () => {
