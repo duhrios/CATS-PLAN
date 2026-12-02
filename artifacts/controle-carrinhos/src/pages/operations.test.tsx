@@ -699,6 +699,73 @@ describe("reservation activity history", () => {
 });
 
 describe("cart unit availability observations", () => {
+  it("selects units with Ctrl/Cmd and deletes the selection in one operation", () => {
+    const deleteCartUnits = vi.fn(() => true);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    useCampusData.mockReturnValue({
+      carts: [{
+        id: "cart-a",
+        name: "Carrinho A",
+        code: "A",
+        prefix: "A",
+        total: 2,
+        available: 2,
+        location: "Sala TI",
+        status: "Pronto",
+        lastCheck: "2026-01-01",
+        accent: "bg-blue-500",
+        unavailable: false,
+        unavailableUnits: [],
+        reservedUnits: [],
+        deletedUnits: [],
+        reserveCapacity: 0,
+      }],
+      addCart: vi.fn(),
+      addCartUnit: vi.fn(),
+      deleteCart: vi.fn(),
+      toggleCartUnavailable: vi.fn(),
+      toggleCartUnitUnavailable: vi.fn(),
+      setCartUnitsStatus: vi.fn(() => true),
+      setCartUnitUnavailableReason: vi.fn(),
+      deleteCartUnit: vi.fn(),
+      deleteCartUnits,
+      toggleCartUnitReserved: vi.fn(),
+      restoreReservedUnits: vi.fn(),
+      reservations: [],
+      reserveAvailable: 0,
+      campusSettings: { reservationsEnabled: true, reservationLimit: 10 },
+      updateCampusSettings: vi.fn(),
+    });
+
+    render(<CartsPage />);
+    fireEvent.click(screen.getByRole("button", {
+      name: "Minimizar Inventário operacional",
+    }));
+    fireEvent.click(screen.getByRole("button", {
+      name: "Maximizar Inventário operacional",
+    }));
+    fireEvent.click(screen.getByTestId("button-select-units-cart-a"));
+
+    const first = screen.getByTestId("button-unit-A1");
+    const second = screen.getByTestId("button-unit-A2");
+    fireEvent.mouseDown(first);
+    fireEvent.click(first);
+    fireEvent.mouseDown(second, { ctrlKey: true });
+    fireEvent.click(second, { ctrlKey: true });
+
+    expect(screen.getByTestId("selected-cart-units-cart-a")).toHaveTextContent(
+      "2 unidade(s) selecionada(s)",
+    );
+    fireEvent.click(screen.getByTestId("button-delete-selected-cart-units-cart-a"));
+
+    expect(confirm).toHaveBeenCalledWith(
+      "Excluir 2 unidade(s) permanentemente do Carrinho A?",
+    );
+    expect(deleteCartUnits).toHaveBeenCalledWith("cart-a", ["A1", "A2"]);
+    expect(screen.queryByTestId("selected-cart-units-cart-a")).not.toBeInTheDocument();
+    confirm.mockRestore();
+  });
+
   it("opens an observation when marking a Chromebook unavailable and saves the reason", () => {
     const toggleCartUnitUnavailable = vi.fn();
     const setCartUnitUnavailableReason = vi.fn();
@@ -1007,6 +1074,37 @@ describe("reserved Chromebook selection in cart inventory", () => {
       reserveAvailable: unitNames.length,
       campusSettings: { reservationsEnabled: true, reservationLimit: 10 },
       updateCampusSettings: vi.fn(),
+    });
+  });
+
+  describe("cart creation validation", () => {
+    it("keeps the form open and explains when a cart letter is already used", () => {
+      const addCart = vi.fn(() => false);
+      useCampusData.mockReturnValue({
+        carts: [],
+        reservations: [],
+        reserveAvailable: 0,
+        addCart,
+      });
+
+      render(<CartsPage />);
+      fireEvent.click(screen.getByTestId("button-new-cart"));
+      fireEvent.change(screen.getByTestId("input-cart-letter"), {
+        target: { value: "A" },
+      });
+      fireEvent.change(screen.getByTestId("input-cart-location"), {
+        target: { value: "Sala de tecnologia" },
+      });
+      fireEvent.submit(screen.getByTestId("form-cart"));
+
+      expect(addCart).toHaveBeenCalledWith(expect.objectContaining({
+        name: "Carrinho A",
+        code: "A",
+      }));
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Já existe um carrinho com a letra A. Escolha outra letra.",
+      );
+      expect(screen.getByTestId("form-cart")).toBeInTheDocument();
     });
   });
 

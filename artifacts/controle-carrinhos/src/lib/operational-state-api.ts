@@ -16,6 +16,11 @@ export type SharedOperationalState = {
 
 const wifiPointsStorageKey = "controle-carrinhos-wifi-points";
 const cartsStorageKey = "controle-carrinhos-carts";
+const cartSchedulesStorageKey = "controle-carrinhos-cart-schedules";
+const movementSettingsStorageKey = "controle-carrinhos-movement-settings";
+const campusSettingsStorageKey = "controle-carrinhos-campus-settings";
+const wifiRoomsStorageKey = "controle-carrinhos-wifi-rooms";
+const movementsStorageKey = "controle-carrinhos-movements";
 
 const isIdentifiedRecord = (value: unknown): value is { id: string } =>
   typeof value === "object" &&
@@ -60,6 +65,79 @@ const mergeIdentifiedRecordChanges = (
   return merged;
 };
 
+const mergeKeyedRecordChanges = (
+  original: unknown,
+  local: unknown,
+  remote: unknown,
+  keyFor: (record: Record<string, unknown>) => string | number | null,
+): unknown => {
+  if (
+    !Array.isArray(original) ||
+    !Array.isArray(local) ||
+    !Array.isArray(remote) ||
+    ![...original, ...local, ...remote].every(
+      (item) => isRecord(item) && keyFor(item) !== null,
+    )
+  ) {
+    return local;
+  }
+
+  const originalByKey = new Map(
+    original.map((item) => [keyFor(item as Record<string, unknown>), item]),
+  );
+  const localByKey = new Map(
+    local.map((item) => [keyFor(item as Record<string, unknown>), item]),
+  );
+  const merged = [...remote];
+  const changedKeys = new Set([...originalByKey.keys(), ...localByKey.keys()]);
+
+  changedKeys.forEach((key) => {
+    const originalItem = originalByKey.get(key);
+    const localItem = localByKey.get(key);
+    if (JSON.stringify(originalItem) === JSON.stringify(localItem)) return;
+
+    const remoteIndex = merged.findIndex(
+      (item) => keyFor(item as Record<string, unknown>) === key,
+    );
+    if (localItem === undefined) {
+      if (remoteIndex >= 0) merged.splice(remoteIndex, 1);
+      return;
+    }
+
+    if (remoteIndex >= 0) merged[remoteIndex] = localItem;
+    else merged.push(localItem);
+  });
+  return merged;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const mergeRecordChanges = (
+  original: unknown,
+  local: unknown,
+  remote: unknown,
+): unknown => {
+  if (!isRecord(original) || !isRecord(local) || !isRecord(remote)) return local;
+
+  const merged = { ...remote };
+  const changedKeys = new Set([...Object.keys(original), ...Object.keys(local)]);
+  changedKeys.forEach((key) => {
+    if (JSON.stringify(original[key]) === JSON.stringify(local[key])) return;
+    if (!Object.prototype.hasOwnProperty.call(local, key)) {
+      delete merged[key];
+      return;
+    }
+    merged[key] =
+      isRecord(original[key]) &&
+      isRecord(local[key]) &&
+      isRecord(remote[key])
+        ? mergeRecordChanges(original[key], local[key], remote[key])
+        : local[key];
+  });
+  return merged;
+};
+
 export const mergeOperationalStateWithLocalChanges = (
   localAtRequestStart: OperationalState,
   localAfterRequest: OperationalState,
@@ -78,13 +156,41 @@ export const mergeOperationalStateWithLocalChanges = (
     }
 
     hasLocalChanges = true;
-    state[key] = key === wifiPointsStorageKey || key === cartsStorageKey
-      ? mergeIdentifiedRecordChanges(
+    if (key === wifiPointsStorageKey || key === cartsStorageKey) {
+      state[key] = mergeIdentifiedRecordChanges(
           localAtRequestStart[key],
           localAfterRequest[key],
           syncedState[key],
-        )
-      : localAfterRequest[key];
+        );
+    } else if (key === wifiRoomsStorageKey) {
+      state[key] = mergeKeyedRecordChanges(
+        localAtRequestStart[key],
+        localAfterRequest[key],
+        syncedState[key],
+        (room) => typeof room.room === "string" ? room.room : null,
+      );
+    } else if (key === movementsStorageKey) {
+      state[key] = mergeKeyedRecordChanges(
+        localAtRequestStart[key],
+        localAfterRequest[key],
+        syncedState[key],
+        (movement) => typeof movement.reservationId === "number"
+          ? movement.reservationId
+          : null,
+      );
+    } else if (
+      key === cartSchedulesStorageKey ||
+      key === movementSettingsStorageKey ||
+      key === campusSettingsStorageKey
+    ) {
+      state[key] = mergeRecordChanges(
+        localAtRequestStart[key],
+        localAfterRequest[key],
+        syncedState[key],
+      );
+    } else {
+      state[key] = localAfterRequest[key];
+    }
   });
 
   return { state, syncedState, hasLocalChanges };

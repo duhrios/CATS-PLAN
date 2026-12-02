@@ -1007,7 +1007,7 @@ type CampusDataValue = {
   updateCartSchedules: (cartName: string, next: CartScheduleTemplate) => void;
   replaceCartSchedules: (next: Record<string, CartScheduleTemplate>) => void;
   syncCartSchedules: (sourceCartNames: string[], targetCartNames: string[]) => void;
-  addCart: (cart: Omit<Cart, "id">) => void;
+  addCart: (cart: Omit<Cart, "id">) => boolean;
   addCartUnit: (cartId: string) => string | null;
   deleteCart: (id: string) => boolean;
   toggleCartUnavailable: (id: string) => void;
@@ -1023,6 +1023,7 @@ type CampusDataValue = {
     assignment: ReserveUnitAssignment | null,
   ) => void;
   deleteCartUnit: (cartId: string, unit: string) => boolean;
+  deleteCartUnits: (cartId: string, units: string[]) => boolean;
   toggleCartUnitReserved: (cartId: string, unit: string) => void;
   restoreReservedUnits: (units?: string[]) => void;
   toggleCartMaintenance: (id: string) => void;
@@ -2163,32 +2164,47 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
       }),
     );
   };
-  const deleteCartUnit = (cartId: string, unit: string) => {
+  const deleteCartUnits = (cartId: string, units: string[]) => {
     const targetCart = carts.find((cart) => cart.id === cartId);
-    if (!targetCart || (targetCart.deletedUnits ?? []).includes(unit)) return false;
+    if (!targetCart) return false;
+    const previousDeletedUnits = targetCart.deletedUnits ?? [];
+    const newDeletedUnits = [...new Set(
+      units.filter((unit) => !previousDeletedUnits.includes(unit)),
+    )];
+    if (newDeletedUnits.length === 0) return false;
+    const deletedUnits = [...new Set([
+      ...previousDeletedUnits,
+      ...newDeletedUnits,
+    ])];
     persistCarts(
       carts.map((cart) =>
         cart.id === cartId
           ? {
               ...cart,
-              deletedUnits: [...(cart.deletedUnits ?? []), unit],
-              unavailableUnits: cart.unavailableUnits.filter((item) => item !== unit),
+              deletedUnits,
+              unavailableUnits: cart.unavailableUnits.filter(
+                (item) => !deletedUnits.includes(item),
+              ),
               unavailableUnitReasons: Object.fromEntries(
                 Object.entries(cart.unavailableUnitReasons ?? {}).filter(
-                  ([unavailableUnit]) => unavailableUnit !== unit,
+                  ([unavailableUnit]) => !deletedUnits.includes(unavailableUnit),
                 ),
               ),
-              reservedUnits: cart.reservedUnits.filter((item) => item !== unit),
+              reservedUnits: cart.reservedUnits.filter(
+                (item) => !deletedUnits.includes(item),
+              ),
               reserveAssignments: Object.fromEntries(
                 Object.entries(cart.reserveAssignments ?? {}).filter(
-                  ([assignedUnit]) => assignedUnit !== unit,
+                  ([assignedUnit]) => !deletedUnits.includes(assignedUnit),
                 ),
               ),
               available: Math.max(
                 0,
                 cart.total -
-                  (cart.deletedUnits ?? []).length -
-                  cart.unavailableUnits.filter((item) => item !== unit).length,
+                  deletedUnits.length -
+                  cart.unavailableUnits.filter(
+                    (item) => !deletedUnits.includes(item),
+                  ).length,
               ),
             }
           : cart,
@@ -2196,6 +2212,8 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
     );
     return true;
   };
+  const deleteCartUnit = (cartId: string, unit: string) =>
+    deleteCartUnits(cartId, [unit]);
   const toggleCartUnitReserved = (cartId: string, unit: string) => {
     const targetCart = carts.find((cart) => cart.id === cartId);
     if (!targetCart) return;
@@ -2236,14 +2254,25 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
     );
   };
   const addCart = (cart: Omit<Cart, "id">) => {
+    const code = cart.code.trim().toLocaleUpperCase("pt-BR");
+    const name = cart.name.trim().toLocaleLowerCase("pt-BR");
+    if (
+      carts.some((existing) =>
+        existing.code.trim().toLocaleUpperCase("pt-BR") === code ||
+        existing.name.trim().toLocaleLowerCase("pt-BR") === name,
+      )
+    ) {
+      return false;
+    }
     const uniqueId = globalThis.crypto?.randomUUID?.() ??
       `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const nextCart = { ...cart, id: `cart-${cart.code.toLowerCase()}-${uniqueId}` };
+    const nextCart = { ...cart, name: cart.name.trim(), code, id: `cart-${code.toLowerCase()}-${uniqueId}` };
     persistCarts([...carts, nextCart]);
     persistCartSchedules({
       ...cartSchedules,
       [nextCart.name]: buildCartSchedule(nextCart.name),
     });
+    return true;
   };
   const addCartUnit = (cartId: string) => {
     const targetCart = carts.find((cart) => cart.id === cartId);
@@ -2556,6 +2585,7 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
         setCartUnitUnavailableReason,
         updateReserveUnitAssignments,
         deleteCartUnit,
+        deleteCartUnits,
         toggleCartUnitReserved,
         restoreReservedUnits,
         toggleCartMaintenance,

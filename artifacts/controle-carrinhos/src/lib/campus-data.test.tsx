@@ -42,9 +42,9 @@ describe('Campus data core logic', () => {
   );
   const addTestCart = (result: { current: ReturnType<typeof useCampusData> }) => {
     const cart: Omit<Cart, 'id'> = {
-      name: 'Carrinho B',
-      code: 'B',
-      prefix: 'B',
+      name: 'Carrinho D',
+      code: 'D',
+      prefix: 'D',
       total: 30,
       available: 30,
       location: 'Sala TI',
@@ -221,6 +221,19 @@ describe('Campus data core logic', () => {
     expect(storedCart.total).toBe(61);
   });
 
+  it("rejects a cart whose code or name is already in use", () => {
+    const { result } = renderHook(() => useCampusData(), { wrapper });
+    const initialCartCount = result.current.carts.length;
+    const { id, ...duplicate } = result.current.carts[0];
+    expect(id).toBeTruthy();
+
+    act(() => {
+      expect(result.current.addCart(duplicate)).toBe(false);
+    });
+
+    expect(result.current.carts).toHaveLength(initialCartCount);
+  });
+
   it("keeps manually assigned reserve Chromebooks out of teachers' available stock until cleared", () => {
     const { result } = renderHook(() => useCampusData(), { wrapper });
     const availableBeforeAssignment = result.current.reserveAvailable;
@@ -367,9 +380,9 @@ describe('Campus data core logic', () => {
   it("uses a new cart identifier when adding a replacement for a deleted cart", () => {
     const { result } = renderHook(() => useCampusData(), { wrapper });
     const cart: Omit<Cart, "id"> = {
-      name: "Carrinho B",
-      code: "B",
-      prefix: "B",
+      name: "Carrinho D",
+      code: "D",
+      prefix: "D",
       total: 30,
       available: 30,
       location: "Sala TI",
@@ -382,12 +395,12 @@ describe('Campus data core logic', () => {
       reserveCapacity: 30,
     };
 
-    act(() => result.current.addCart(cart));
+    act(() => expect(result.current.addCart(cart)).toBe(true));
     const originalId = result.current.carts.at(-1)?.id;
     if (!originalId) throw new Error("Carrinho de teste não foi criado.");
 
     act(() => expect(result.current.deleteCart(originalId)).toBe(true));
-    act(() => result.current.addCart(cart));
+    act(() => expect(result.current.addCart(cart)).toBe(true));
 
     expect(result.current.carts.at(-1)?.id).not.toBe(originalId);
   });
@@ -561,6 +574,27 @@ describe('Campus data core logic', () => {
     expect(cart?.reservedUnits).not.toContain("C55");
     expect(JSON.parse(window.localStorage.getItem("controle-carrinhos-carts") ?? "[]")
       .find((item: { id: string }) => item.id === "c").deletedUnits).toContain("C55");
+  });
+
+  it("updates available inventory when deleting multiple Chromebook units", () => {
+    const { result } = renderHook(() => useCampusData(), { wrapper });
+    addTestCart(result);
+    const cart = result.current.carts.find(
+      ({ name, total }) => name === "Carrinho D" && total === 30,
+    );
+    expect(cart).toBeDefined();
+    if (!cart) return;
+
+    act(() => result.current.toggleCartUnitUnavailable(cart.id, "B1"));
+    expect(result.current.carts.find(({ id }) => id === cart.id)?.available).toBe(29);
+    act(() => {
+      expect(result.current.deleteCartUnits(cart.id, ["B1", "B2"])).toBe(true);
+    });
+
+    const updatedCart = result.current.carts.find(({ id }) => id === cart.id);
+    expect(updatedCart?.deletedUnits).toEqual(["B1", "B2"]);
+    expect(updatedCart?.unavailableUnits).not.toContain("B1");
+    expect(updatedCart?.available).toBe(28);
   });
 
   it("persists a deleted Wi-Fi point without restoring it from local storage", () => {

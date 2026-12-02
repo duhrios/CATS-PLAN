@@ -70,6 +70,103 @@ describe("shared operational state API", () => {
     ).state[cartKey]).toEqual([{ id: "cart-b" }, { id: "cart-c" }]);
   });
 
+  it("merges schedule and settings edits without replacing unrelated shared changes", () => {
+    const schedulesKey = "controle-carrinhos-cart-schedules";
+    const campusSettingsKey = "controle-carrinhos-campus-settings";
+    const original = {
+      [schedulesKey]: {
+        "Carrinho A": { "Manhã": ["07:00"], "Tarde": ["13:00"] },
+        "Carrinho B": { "Manhã": ["08:00"] },
+      },
+      [campusSettingsKey]: { campusName: "Unidade antiga", reservationLimit: 10 },
+    };
+    const localAfterRequest = {
+      [schedulesKey]: {
+        "Carrinho A": { "Manhã": ["07:15"], "Tarde": ["13:00"] },
+        "Carrinho B": { "Manhã": ["08:00"] },
+      },
+      [campusSettingsKey]: { campusName: "Unidade nova", reservationLimit: 10 },
+    };
+    const remote = {
+      [schedulesKey]: {
+        "Carrinho A": { "Manhã": ["07:00"], "Tarde": ["13:15"] },
+        "Carrinho B": { "Manhã": ["08:15"] },
+        "Carrinho C": { "Manhã": ["09:00"] },
+      },
+      [campusSettingsKey]: { campusName: "Unidade antiga", reservationLimit: 12 },
+    };
+
+    const result = mergeOperationalStateWithLocalChanges(
+      original,
+      localAfterRequest,
+      remote,
+    );
+
+    expect(result.state[schedulesKey]).toEqual({
+      "Carrinho A": { "Manhã": ["07:15"], "Tarde": ["13:15"] },
+      "Carrinho B": { "Manhã": ["08:15"] },
+      "Carrinho C": { "Manhã": ["09:00"] },
+    });
+    expect(result.state[campusSettingsKey]).toEqual({
+      campusName: "Unidade nova",
+      reservationLimit: 12,
+    });
+  });
+
+  it("preserves other rooms and movements when concurrent changes are reconciled", () => {
+    const roomsKey = "controle-carrinhos-wifi-rooms";
+    const movementsKey = "controle-carrinhos-movements";
+    const original = {
+      [roomsKey]: [
+        { room: "Sala 08", hasWifi: false },
+        { room: "Sala 14", hasWifi: true },
+      ],
+      [movementsKey]: [
+        { reservationId: 1, status: "Não movido" },
+        { reservationId: 2, status: "Não movido" },
+      ],
+    };
+    const localAfterRequest = {
+      [roomsKey]: [
+        { room: "Sala 08", hasWifi: true },
+        { room: "Sala 14", hasWifi: true },
+      ],
+      [movementsKey]: [
+        { reservationId: 1, status: "Concluído" },
+        { reservationId: 2, status: "Não movido" },
+      ],
+    };
+    const remote = {
+      [roomsKey]: [
+        { room: "Sala 08", hasWifi: false },
+        { room: "Sala 14", hasWifi: false },
+        { room: "Sala 18", hasWifi: true },
+      ],
+      [movementsKey]: [
+        { reservationId: 1, status: "Não movido" },
+        { reservationId: 2, status: "Movendo" },
+        { reservationId: 3, status: "Concluído" },
+      ],
+    };
+
+    const result = mergeOperationalStateWithLocalChanges(
+      original,
+      localAfterRequest,
+      remote,
+    );
+
+    expect(result.state[roomsKey]).toEqual([
+      { room: "Sala 08", hasWifi: true },
+      { room: "Sala 14", hasWifi: false },
+      { room: "Sala 18", hasWifi: true },
+    ]);
+    expect(result.state[movementsKey]).toEqual([
+      { reservationId: 1, status: "Concluído" },
+      { reservationId: 2, status: "Movendo" },
+      { reservationId: 3, status: "Concluído" },
+    ]);
+  });
+
   it("loads state without using a cached response", async () => {
     const payload = { state: { "controle-carrinhos-carts": [] }, updatedAt: null };
     const fetchMock = vi.fn().mockResolvedValue(

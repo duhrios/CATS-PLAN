@@ -13,6 +13,10 @@ import {
   activityRecord,
   buildOperationalActivityEvents,
 } from "../lib/activity-history";
+import {
+  operationalCartsFromState,
+  synchronizeOperationalCartRows,
+} from "./operational-cart-state";
 
 const router: IRouter = Router();
 export const operationalStateSettingKey = "operational-state-v1";
@@ -457,6 +461,10 @@ router.put(
         : requestedState;
       if (!validateOperationalState(state, true)) {
         throw new Error("Os dados operacionais excedem o limite permitido.");
+      }
+      const operationalCarts = operationalCartsFromState(state);
+      if (operationalCarts) {
+        await synchronizeOperationalCartRows(tx, operationalCarts);
       }
       const serialized = JSON.stringify(state);
 

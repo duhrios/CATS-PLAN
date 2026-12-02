@@ -19,12 +19,18 @@ import {
   isSameDayReservationAllowed,
   type ReservationPolicy,
 } from "../lib/reservation-rules";
+import { reservationPolicyFromOperationalState } from "../lib/operational-state-policy";
 import { getRoomDirectory } from "../lib/room-directory";
 import {
   teacherCanReserveRoom,
   type TeacherRoomProfile,
   type TeacherRoomSelection,
 } from "../lib/teacher-room-access";
+import {
+  hasOperationalCartScheduleSlot,
+  operationalCartsFromState,
+  synchronizeOperationalCartRows,
+} from "./operational-cart-state";
 import { availableReserveUnitsFromState } from "./reserve-inventory";
 
 const router: IRouter = Router();
@@ -79,19 +85,7 @@ const loadReservationPolicy = async (): Promise<ReservationPolicy> => {
   } catch {
     throw new Error("As configurações operacionais salvas estão inválidas.");
   }
-  if (!state || typeof state !== "object" || Array.isArray(state)) return {};
-  const campusSettings = (state as Record<string, unknown>).campusSettings;
-  if (!campusSettings || typeof campusSettings !== "object" || Array.isArray(campusSettings)) return {};
-  const settings = campusSettings as Record<string, unknown>;
-  return {
-    sameDayBookingEnabled: settings.sameDayBookingEnabled === true,
-    sameDayBookingWindows: Array.isArray(settings.sameDayBookingWindows)
-      ? settings.sameDayBookingWindows as ReservationPolicy["sameDayBookingWindows"]
-      : [],
-    reservationFreezeHours: typeof settings.reservationFreezeHours === "number"
-      ? settings.reservationFreezeHours
-      : 24,
-  };
+  return reservationPolicyFromOperationalState(state);
 };
 
 const isScheduledTimeInPast = (date: string, startTime: string, now = new Date()) => {
@@ -113,10 +107,36 @@ const isScheduledTimeInPast = (date: string, startTime: string, now = new Date()
 };
 
 router.get("/carts", requireSession, async (_req, res) => {
-  const carts = await db
-    .select({ id: cartsTable.id, name: cartsTable.name, code: cartsTable.code })
-    .from(cartsTable)
-    .orderBy(cartsTable.code);
+  const carts = await db.transaction(async (tx) => {
+    const [setting] = await tx.select({ value: campusSettingsTable.value })
+      .from(campusSettingsTable)
+      .where(eq(campusSettingsTable.key, reservationSettingsKey))
+      .for("share")
+      .limit(1);
+    if (!setting) {
+      return tx.select({ id: cartsTable.id, name: cartsTable.name, code: cartsTable.code })
+        .from(cartsTable)
+        .orderBy(cartsTable.code);
+    }
+    let parsedState: unknown;
+    try {
+      parsedState = JSON.parse(setting.value);
+    } catch {
+      throw new Error("O estado operacional salvo está inválido.");
+    }
+    if (!parsedState || typeof parsedState !== "object" || Array.isArray(parsedState)) {
+      throw new Error("O estado operacional salvo está inválido.");
+    }
+    const operationalCarts = operationalCartsFromState(
+      parsedState as Record<string, unknown>,
+    );
+    if (!operationalCarts) {
+      return tx.select({ id: cartsTable.id, name: cartsTable.name, code: cartsTable.code })
+        .from(cartsTable)
+        .orderBy(cartsTable.code);
+    }
+    return synchronizeOperationalCartRows(tx, operationalCarts);
+  });
   return res.json(carts);
 });
 
@@ -174,6 +194,7 @@ const saveReservation = async (
     }
     const startTime = requiredText(body.startTime, "Início");
     const endTime = requiredText(body.endTime, "Fim");
+    const period = requiredText(body.period, "Período");
     const cartId = Number(body.cartId);
     const session = getAuthSession(req);
     if (session?.role === "user" && isReservationDateInPast(scheduledDate)) {
@@ -325,6 +346,62 @@ const saveReservation = async (
         throw new Error("Já existe um agendamento para este carrinho nesse intervalo.");
       }
 
+      const [operationalSetting] = await tx
+        .select({ value: campusSettingsTable.value })
+        .from(campusSettingsTable)
+        .where(eq(campusSettingsTable.key, reservationSettingsKey))
+        .for("share")
+        .limit(1);
+      if (operationalSetting) {
+        let state: unknown;
+        try {
+          state = JSON.parse(operationalSetting.value);
+        } catch {
+          throw new Error("O estado operacional salvo está inválido.");
+        }
+        if (!state || typeof state !== "object" || Array.isArray(state)) {
+          throw new Error("O estado operacional salvo está inválido.");
+        }
+        const sharedState = state as Record<string, unknown>;
+        const operationalCarts = operationalCartsFromState(sharedState);
+        const operationalCart = operationalCarts?.find(
+          (item) => item.code === cart.code && item.name === cart.name,
+        );
+        if (operationalCarts && !operationalCart) {
+          throw new Error("O carrinho não está mais ativo na agenda compartilhada.");
+        }
+        if (
+          kind === "Aula" &&
+          operationalCart &&
+          (operationalCart.unavailable || operationalCart.status === "Manutenção")
+        ) {
+          throw new Error("Carrinho indisponível.");
+        }
+        if (kind === "Aula" && operationalCarts) {
+          if (
+            cart.name === "Carrinho A" &&
+            (startTime.slice(0, 5) === "11:50" ||
+              startTime.slice(0, 5) === "12:00")
+          ) {
+            throw new Error("Este horário de transição não está disponível para o Carrinho A.");
+          }
+          if (
+            period !== "Manhã" &&
+            period !== "Tarde" ||
+            !hasOperationalCartScheduleSlot(
+              sharedState,
+              cart.name,
+              scheduledDate,
+              period,
+              startTime,
+              endTime,
+            )
+          ) {
+            throw new Error("O horário selecionado não está configurado para este carrinho.");
+          }
+        }
+      }
+
       const quantity =
         Number.isInteger(body.quantity) && Number(body.quantity) > 0
           ? Number(body.quantity)
@@ -377,7 +454,7 @@ const saveReservation = async (
         subject: requiredText(body.subject, "Disciplina"),
         className: requiredText(body.className, "Turma"),
         room: requiredText(body.room, "Sala"),
-        period: requiredText(body.period, "Período"),
+        period,
         scheduledDate,
         startTime,
         endTime,
@@ -441,7 +518,12 @@ const saveReservation = async (
     return res.status(reservationId ? 200 : 201).json(saved);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Não foi possível criar o agendamento.";
-    return res.status(message.startsWith("Já existe") ? 409 : 400).json({ error: message });
+    const conflict = message.startsWith("Já existe") ||
+      message.startsWith("Carrinho indisponível") ||
+      message.startsWith("O carrinho não está mais ativo") ||
+      message.startsWith("O horário selecionado") ||
+      message.startsWith("Este horário de transição");
+    return res.status(conflict ? 409 : 400).json({ error: message });
   }
 };
 

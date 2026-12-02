@@ -1894,6 +1894,7 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
     setCartUnitsStatus,
     setCartUnitUnavailableReason,
     deleteCartUnit,
+    deleteCartUnits,
     toggleCartUnitReserved,
     restoreReservedUnits,
     reservations,
@@ -1903,6 +1904,7 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
   const [filter, setFilter] = useState("Todos");
   const [modalOpen, setModalOpen] = useState(false);
   const [newCart, setNewCart] = useState({ letter: "", location: "" });
+  const [cartFormError, setCartFormError] = useState("");
   const [expandedCarts, setExpandedCarts] = useState<string[]>([]);
   const [selectedReserveUnits, setSelectedReserveUnits] = useState<string[]>([]);
   const [selectedCartUnits, setSelectedCartUnits] = useState<
@@ -2084,11 +2086,23 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
   };
   const applyCartUnitSelection = (
     cart: (typeof carts)[number],
-    action: "unavailable" | "reserved",
+    action: "unavailable" | "reserved" | "deleted",
   ) => {
     const units = selectedCartUnits
       .filter((selected) => selected.cartId === cart.id)
       .map((selected) => selected.unit);
+    if (action === "deleted") {
+      if (
+        !window.confirm(
+          `Excluir ${units.length} unidade(s) permanentemente do ${cart.name}?`,
+        ) ||
+        !deleteCartUnits(cart.id, units)
+      ) {
+        return;
+      }
+      clearCartUnitSelection(cart.id);
+      return;
+    }
     if (!setCartUnitsStatus(cart.id, units, action)) return;
     if (action === "unavailable") {
       const firstUnit = units.find(
@@ -2112,7 +2126,10 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
         action={
           !readOnly && (
           <Button
-            onClick={() => setModalOpen(true)}
+            onClick={() => {
+              setCartFormError("");
+              setModalOpen(true);
+            }}
             data-testid="button-new-cart"
           >
             <Plus size={16} /> Adicionar carrinho
@@ -2377,7 +2394,7 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
                     </div>
                     {!readOnly && unitSelectionMode === "select" && (
                       <p className="mb-2 text-[10px] leading-4 text-[hsl(var(--muted-foreground))]">
-                        Clique para selecionar ou arraste sobre os Chromebooks; volte pelo trajeto para desmarcar. Esc cancela.
+                        Clique para selecionar, use Ctrl/Cmd para adicionar ou arraste sobre as unidades. Esc cancela.
                       </p>
                     )}
                     <div
@@ -2474,6 +2491,14 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
                             data-testid={`button-mark-selected-reserved-${cart.id}`}
                           >
                             Reserva
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() => applyCartUnitSelection(cart, "deleted")}
+                            data-testid={`button-delete-selected-cart-units-${cart.id}`}
+                          >
+                            Excluir selecionados
                           </Button>
                           <button
                             type="button"
@@ -2823,7 +2848,7 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
               event.preventDefault();
               const letter =
                 newCart.letter.trim().toUpperCase().slice(0, 1) || "D";
-              addCart({
+              const added = addCart({
                 name: `Carrinho ${letter}`,
                 code: letter,
                 prefix: letter,
@@ -2839,11 +2864,27 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
                 deletedUnits: [],
                 reserveCapacity: 0,
               });
+              if (!added) {
+                setCartFormError(
+                  `Já existe um carrinho com a letra ${letter}. Escolha outra letra.`,
+                );
+                return;
+              }
+              setCartFormError("");
               setNewCart({ letter: "", location: "" });
               setModalOpen(false);
             }}
             data-testid="form-cart"
           >
+            {cartFormError && (
+              <p
+                role="alert"
+                className="rounded-lg border border-[hsl(var(--destructive)/.3)] bg-[hsl(var(--destructive)/.08)] px-3 py-2 text-sm text-[hsl(var(--destructive))]"
+                data-testid="cart-form-error"
+              >
+                {cartFormError}
+              </p>
+            )}
             <Field
               label="Letra do carrinho"
               hint="Essa letra será usada para nomear os Chromebooks: D1, D2, D3..."
@@ -2852,9 +2893,10 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
                 required
                 maxLength={1}
                 value={newCart.letter}
-                onChange={(event) =>
+                onChange={(event) => {
+                  setCartFormError("");
                   setNewCart({ ...newCart, letter: event.target.value })
-                }
+                }}
                 className={inputClass}
                 placeholder="Ex.: D"
                 data-testid="input-cart-letter"
