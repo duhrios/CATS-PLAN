@@ -101,7 +101,10 @@ export function OperatorSettingsPage({
     setIsTestingScreen(false);
     const alertId = -Math.floor(Math.random() * 2_000_000_000) - 1;
     try {
-      if (await probeNativeMovementAlert()) {
+      if (
+        settings.nativeMovementAlertEnabled &&
+        await probeNativeMovementAlert()
+      ) {
         if (!isMountedRef.current) return;
         nativeTestAlertIdRef.current = alertId;
         const displayed = await showNativeMovementAlert({

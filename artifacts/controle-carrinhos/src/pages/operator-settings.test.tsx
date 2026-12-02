@@ -214,6 +214,23 @@ describe("operator custom tone settings", () => {
     expect(showNativeMovementAlert).not.toHaveBeenCalled();
   });
 
+  it("uses only the in-app preview when Windows alerts are disabled", async () => {
+    readOperatorSettings.mockReturnValue({
+      ...baseSettings,
+      nativeMovementAlertEnabled: false,
+    });
+    probeNativeMovementAlert.mockResolvedValue(true);
+    render(<OperatorSettingsPage embedded />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Testar Tela" }));
+
+    expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+      "Prévia de tela. Nenhuma movimentação será registrada.",
+    );
+    expect(probeNativeMovementAlert).not.toHaveBeenCalled();
+    expect(showNativeMovementAlert).not.toHaveBeenCalled();
+  });
+
   it("opens the Windows alert preview when the native host is installed", async () => {
     probeNativeMovementAlert.mockResolvedValue(true);
     showNativeMovementAlert.mockResolvedValue(true);
