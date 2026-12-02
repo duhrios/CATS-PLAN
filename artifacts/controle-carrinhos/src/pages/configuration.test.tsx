@@ -110,8 +110,6 @@ describe("configuration data maintenance", () => {
     expect(screen.queryByText(
       "Permitir agendar o Carrinho A nos horários de transição (11:50 e 12:00)",
     )).not.toBeInTheDocument();
-    expect(screen.getByText("Exibir lembrete de movimentação sobre a tela em todo o projeto"))
-      .toBeInTheDocument();
   });
 
   it("does not run maintenance when superadministrator verification fails", async () => {
@@ -320,7 +318,7 @@ describe("configuration data maintenance", () => {
     })).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("lets administrators disable the project-wide movement reminder", async () => {
+  it("does not expose a switch that can hide movement alerts", async () => {
     render(<ConfigurationPage />);
 
     await waitFor(() =>
@@ -329,12 +327,9 @@ describe("configuration data maintenance", () => {
     fireEvent.click(screen.getByRole("button", {
       name: "Maximizar Movimentação dos carrinhos",
     }));
-    fireEvent.click(screen.getByLabelText(
-      "Exibir lembrete de movimentação sobre a tela em todo o projeto",
-    ));
 
-    expect(updateMovementSettings).toHaveBeenCalledWith(
-      expect.objectContaining({ fullscreenReminderEnabled: false }),
-    );
+    expect(screen.queryByLabelText(
+      "Exibir lembrete de movimentação sobre a tela em todo o projeto",
+    )).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OperatorNotifications } from "./operator-notifications";
 
@@ -15,6 +15,12 @@ const mocks = vi.hoisted(() => ({
   stopAlarm: vi.fn(),
   readOperatorSettings: vi.fn(),
   showBrowserNotification: vi.fn(async () => true),
+  probeNativeMovementAlert: vi.fn(async () => false),
+  showNativeMovementAlert: vi.fn(async () => false),
+  hideNativeMovementAlert: vi.fn(async () => {}),
+  nativeAlertEventListener: undefined as
+    | ((event: { action: string; alertId: string }) => void)
+    | undefined,
 }));
 
 vi.mock("@/lib/campus-data", () => ({
@@ -39,6 +45,18 @@ vi.mock("@/lib/notification-settings", () => ({
 vi.mock("@/lib/browser-notifications", () => ({
   openSyncChannel: () => null,
   showBrowserNotification: mocks.showBrowserNotification,
+}));
+
+vi.mock("@/lib/native-movement-alert", () => ({
+  probeNativeMovementAlert: mocks.probeNativeMovementAlert,
+  showNativeMovementAlert: mocks.showNativeMovementAlert,
+  hideNativeMovementAlert: mocks.hideNativeMovementAlert,
+  onNativeMovementAlertEvent: (callback: (event: { action: string; alertId: string }) => void) => {
+    mocks.nativeAlertEventListener = callback;
+    return () => {
+      mocks.nativeAlertEventListener = undefined;
+    };
+  },
 }));
 
 vi.mock("@/lib/movement-notifications", () => ({
@@ -121,6 +139,9 @@ describe("global movement reminder", () => {
       alarmDurationSeconds: 8,
     });
     mocks.playOperatorAlert.mockReturnValue(mocks.stopAlarm);
+    mocks.probeNativeMovementAlert.mockResolvedValue(false);
+    mocks.showNativeMovementAlert.mockResolvedValue(false);
+    mocks.nativeAlertEventListener = undefined;
     mocks.useCampusData.mockReturnValue(defaultCampusData);
   });
 
@@ -153,6 +174,52 @@ describe("global movement reminder", () => {
     ).toEqual(originalIcons);
   });
 
+  it("pulses the installed app badge while an alert is waiting", async () => {
+    const setAppBadge = vi.fn().mockResolvedValue(undefined);
+    const clearAppBadge = vi.fn().mockResolvedValue(undefined);
+    const originalSetAppBadge = Object.getOwnPropertyDescriptor(navigator, "setAppBadge");
+    const originalClearAppBadge = Object.getOwnPropertyDescriptor(navigator, "clearAppBadge");
+    Object.defineProperty(navigator, "setAppBadge", {
+      configurable: true,
+      value: setAppBadge,
+    });
+    Object.defineProperty(navigator, "clearAppBadge", {
+      configurable: true,
+      value: clearAppBadge,
+    });
+    const setIntervalSpy = vi.spyOn(window, "setInterval");
+    let view: ReturnType<typeof render> | undefined;
+
+    try {
+      view = render(<OperatorNotifications />);
+      expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+      expect(setAppBadge).toHaveBeenCalledWith(1);
+
+      const pulseHandler = setIntervalSpy.mock.calls
+        .filter(([, delay]) => delay === 1000)
+        .at(-1)?.[0];
+      expect(typeof pulseHandler).toBe("function");
+      act(() => {
+        if (typeof pulseHandler === "function") pulseHandler();
+      });
+
+      expect(clearAppBadge).toHaveBeenCalledOnce();
+    } finally {
+      view?.unmount();
+      setIntervalSpy.mockRestore();
+      if (originalSetAppBadge) {
+        Object.defineProperty(navigator, "setAppBadge", originalSetAppBadge);
+      } else {
+        Reflect.deleteProperty(navigator, "setAppBadge");
+      }
+      if (originalClearAppBadge) {
+        Object.defineProperty(navigator, "clearAppBadge", originalClearAppBadge);
+      } else {
+        Reflect.deleteProperty(navigator, "clearAppBadge");
+      }
+    }
+  });
+
   it("sends a Windows notification for due movement alarms", async () => {
     render(<OperatorNotifications />);
 
@@ -165,6 +232,57 @@ describe("global movement reminder", () => {
       "/brand-logo-alert.svg",
       true,
     ));
+  });
+
+  it("uses the native window without duplicating the web alert", async () => {
+    mocks.probeNativeMovementAlert.mockResolvedValue(true);
+    mocks.showNativeMovementAlert.mockResolvedValue(true);
+    render(<OperatorNotifications />);
+
+    await waitFor(() =>
+      expect(mocks.showNativeMovementAlert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: reservation.id,
+          cart: reservation.cart,
+          queueCount: 1,
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
+    expect(mocks.showBrowserNotification).not.toHaveBeenCalledWith(
+      "Alerta de movimentação",
+      expect.any(String),
+      "/operador",
+      `movement-alert-${reservation.id}`,
+      expect.any(String),
+      true,
+    );
+
+    act(() => {
+      mocks.nativeAlertEventListener?.({
+        action: "acknowledge",
+        alertId: String(reservation.id),
+      });
+    });
+    expect(mocks.stopAlarm).toHaveBeenCalled();
+  });
+
+  it("keeps the web fallback and avoids duplicate notifications if the host disconnects", async () => {
+    render(<OperatorNotifications />);
+
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+    await waitFor(() => expect(mocks.showBrowserNotification).toHaveBeenCalledTimes(1));
+    act(() => {
+      mocks.nativeAlertEventListener?.({
+        action: "host-unavailable",
+        alertId: String(reservation.id),
+      });
+    });
+
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(mocks.showBrowserNotification).toHaveBeenCalledTimes(1);
   });
 
   it("lets staff enable desktop alerts and immediately notifies the current alarm", async () => {
@@ -238,7 +356,7 @@ describe("global movement reminder", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
-  it("hides the global reminder when the administrator disables it", async () => {
+  it("shows the screen alert even when legacy settings disabled the reminder", async () => {
     mocks.useCampusData.mockReturnValue({
       ...defaultCampusData,
       movementSettings: {
@@ -249,8 +367,16 @@ describe("global movement reminder", () => {
 
     render(<OperatorNotifications />);
 
+    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
     await waitFor(() => expect(mocks.playOperatorAlert).toHaveBeenCalled());
-    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(mocks.showBrowserNotification).toHaveBeenCalledWith(
+      "Alerta de movimentação",
+      expect.stringContaining("Carrinho A"),
+      "/operador",
+      `movement-alert-${reservation.id}`,
+      "/brand-logo-alert.svg",
+      true,
+    );
   });
 
   it("keeps the normal movement action and acknowledges the reminder without moving", async () => {

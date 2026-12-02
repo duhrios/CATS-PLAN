@@ -33,6 +33,12 @@ import {
   onAuthenticatedSessionChange,
 } from "@/lib/auth-session";
 import {
+  hideNativeMovementAlert,
+  onNativeMovementAlertEvent,
+  probeNativeMovementAlert,
+  showNativeMovementAlert,
+} from "@/lib/native-movement-alert";
+import {
   enableOperatorAudio,
   playOperatorAlert,
   subscribeToOperatorAudioErrors,
@@ -60,6 +66,13 @@ export function OperatorNotifications() {
   const [role, setRole] = useState(getAuthenticatedRole);
   const [alarmQueue, setAlarmQueue] = useState<Reservation[]>([]);
   const [alarmIndex, setAlarmIndex] = useState(0);
+  const [nativeBridgeAvailable, setNativeBridgeAvailable] = useState<
+    boolean | null
+  >(null);
+  const [nativeAlert, setNativeAlert] = useState<{
+    reservationId: number;
+    mode: "checking" | "native" | "web";
+  } | null>(null);
   const [desktopNotificationPermission, setDesktopNotificationPermission] =
     useState<NotificationPermission>(() =>
       typeof Notification === "undefined" ? "default" : Notification.permission,
@@ -67,6 +80,8 @@ export function OperatorNotifications() {
   const [desktopNotificationError, setDesktopNotificationError] = useState("");
   const alarmQueueRef = useRef<Reservation[]>([]);
   const alertedReservationsRef = useRef(new Set<number>());
+  const movementRequestReservationIdsRef = useRef(new Set<number>());
+  const fallbackNotifiedReservationIdsRef = useRef(new Set<number>());
   const requestCountsRef = useRef(new Map<number, CartMovement>());
   const alarmStopRef = useRef<(() => void) | null>(null);
   const operatorSettings = useMemo(() => readOperatorSettings(), []);
@@ -111,6 +126,8 @@ export function OperatorNotifications() {
   const acknowledgeAlarm = () => {
     stopAlarm();
     alarmQueueRef.current = [];
+    movementRequestReservationIdsRef.current.clear();
+    fallbackNotifiedReservationIdsRef.current.clear();
     setAlarmQueue([]);
     setAlarmIndex(0);
   };
@@ -119,6 +136,8 @@ export function OperatorNotifications() {
       (reservation) => reservation.id !== reservationId,
     );
     if (nextQueue.length === alarmQueueRef.current.length) return;
+    movementRequestReservationIdsRef.current.delete(reservationId);
+    fallbackNotifiedReservationIdsRef.current.delete(reservationId);
     if (alarm?.id === reservationId) stopAlarm();
     alarmQueueRef.current = nextQueue;
     setAlarmQueue(nextQueue);
@@ -146,6 +165,129 @@ export function OperatorNotifications() {
     );
     removeAlarm(reservation.id);
   };
+  const notifyFallbackAlert = (reservation: Reservation) => {
+    if (fallbackNotifiedReservationIdsRef.current.has(reservation.id)) return;
+    fallbackNotifiedReservationIdsRef.current.add(reservation.id);
+    const isMovementRequest =
+      movementRequestReservationIdsRef.current.delete(reservation.id);
+    void showBrowserNotification(
+      isMovementRequest ? "Pedido de movimentação" : "Alerta de movimentação",
+      `${reservation.cart} · ${reservation.start}–${reservation.end} · ${reservation.room} · ${reservation.teacher}`,
+      "/operador",
+      `${isMovementRequest ? "movement-request" : "movement-alert"}-${reservation.id}`,
+      "/brand-logo-alert.svg",
+      true,
+    );
+  };
+  useEffect(() => {
+    if (!isStaff) {
+      setNativeBridgeAvailable(false);
+      return;
+    }
+
+    let active = true;
+    setNativeBridgeAvailable(null);
+    void probeNativeMovementAlert().then((available) => {
+      if (active) setNativeBridgeAvailable(available);
+    }).catch((error: unknown) => {
+      console.warn("Não foi possível detectar o host nativo.", error);
+      if (active) setNativeBridgeAvailable(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isStaff]);
+
+  useEffect(() => {
+    if (!alarm || !isStaff) {
+      setNativeAlert(null);
+      return;
+    }
+
+    let active = true;
+    const reservationId = alarm.id;
+    const alertId = String(reservationId);
+    setNativeAlert({ reservationId, mode: "checking" });
+    if (nativeBridgeAvailable === null) {
+      return () => {
+        active = false;
+      };
+    }
+    if (!nativeBridgeAvailable) {
+      setNativeAlert({ reservationId, mode: "web" });
+      notifyFallbackAlert(alarm);
+      return () => {
+        active = false;
+      };
+    }
+
+    void showNativeMovementAlert({
+      id: reservationId,
+      cart: alarm.cart,
+      start: alarm.start,
+      end: alarm.end,
+      className: alarm.className,
+      room: alarm.room,
+      teacher: alarm.teacher,
+      isEarlyReminder,
+      queueIndex: alarmIndex + 1,
+      queueCount: alarmQueue.length,
+    }).then((displayed) => {
+      if (!active) {
+        if (displayed) void hideNativeMovementAlert(alertId);
+        return;
+      }
+      setNativeAlert({
+        reservationId,
+        mode: displayed ? "native" : "web",
+      });
+      if (displayed) movementRequestReservationIdsRef.current.delete(reservationId);
+      else notifyFallbackAlert(alarm);
+    }).catch((error: unknown) => {
+      console.warn("Não foi possível exibir o alerta nativo.", error);
+      if (!active) return;
+      setNativeAlert({ reservationId, mode: "web" });
+      notifyFallbackAlert(alarm);
+    });
+
+    return () => {
+      active = false;
+      void hideNativeMovementAlert(alertId);
+    };
+  }, [
+    alarm?.id,
+    isStaff,
+    nativeBridgeAvailable,
+    isEarlyReminder,
+    alarmIndex,
+    alarmQueue.length,
+  ]);
+
+  useEffect(
+    () =>
+      onNativeMovementAlertEvent((event) => {
+        const currentAlarm = alarmQueueRef.current[alarmIndex];
+        if (!currentAlarm || event.alertId !== String(currentAlarm.id)) return;
+
+        if (event.action === "acknowledge") {
+          acknowledgeAlarm();
+        } else if (event.action === "move" && !isEarlyReminder) {
+          handleAlarmMove(currentAlarm);
+        } else if (event.action === "next") {
+          setAlarmIndex((index) => (index + 1) % alarmQueueRef.current.length);
+        } else if (event.action === "previous") {
+          setAlarmIndex(
+            (index) =>
+              (index - 1 + alarmQueueRef.current.length) %
+              alarmQueueRef.current.length,
+          );
+        } else if (event.action === "host-unavailable") {
+          setNativeAlert({ reservationId: currentAlarm.id, mode: "web" });
+          notifyFallbackAlert(currentAlarm);
+        }
+      }),
+    [alarmIndex, isEarlyReminder],
+  );
   const enableDesktopNotifications = async () => {
     if (typeof Notification === "undefined") return;
     setDesktopNotificationError("");
@@ -189,6 +331,8 @@ export function OperatorNotifications() {
     if (isStaff) return;
     stopAlarm();
     alarmQueueRef.current = [];
+    movementRequestReservationIdsRef.current.clear();
+    fallbackNotifiedReservationIdsRef.current.clear();
     setAlarmQueue([]);
     setAlarmIndex(0);
   }, [isStaff]);
@@ -302,19 +446,12 @@ export function OperatorNotifications() {
     if (requestedReservations.length === 0) return;
     const shouldPlayAlert = alarmQueueRef.current.length === 0;
     const nextQueue = [...alarmQueueRef.current, ...requestedReservations];
+    requestedReservations.forEach((reservation) =>
+      movementRequestReservationIdsRef.current.add(reservation.id),
+    );
     alarmQueueRef.current = nextQueue;
     if (shouldPlayAlert) setAlarmIndex(0);
     setAlarmQueue(nextQueue);
-    requestedReservations.forEach((reservation) => {
-      void showBrowserNotification(
-        "Pedido de movimentação",
-        `${reservation.cart} · ${reservation.start}–${reservation.end} · ${reservation.room} · ${reservation.teacher}`,
-        "/operador",
-        `movement-request-${reservation.id}`,
-        "/brand-logo-alert.svg",
-        true,
-      );
-    });
   }, [isStaff, movements, today]);
 
   useEffect(() => {
@@ -332,6 +469,12 @@ export function OperatorNotifications() {
         !isReservationCompleted(reservation, movement) &&
         (!movement || movement.status === "Não movido")
       );
+    });
+    const pendingIds = new Set(pendingQueue.map((reservation) => reservation.id));
+    fallbackNotifiedReservationIdsRef.current.forEach((reservationId) => {
+      if (!pendingIds.has(reservationId)) {
+        fallbackNotifiedReservationIdsRef.current.delete(reservationId);
+      }
     });
     if (pendingQueue.length !== alarmQueueRef.current.length) {
       const currentAlarmMovement = alarm
@@ -374,16 +517,6 @@ export function OperatorNotifications() {
     alarmQueueRef.current = nextQueue;
     if (shouldPlayAlert) setAlarmIndex(0);
     setAlarmQueue(nextQueue);
-    newReservations.forEach((reservation) => {
-      void showBrowserNotification(
-        "Alerta de movimentação",
-        `${reservation.cart} · ${reservation.start}–${reservation.end} · ${reservation.room} · ${reservation.teacher}`,
-        "/operador",
-        `movement-alert-${reservation.id}`,
-        "/brand-logo-alert.svg",
-        true,
-      );
-    });
   }, [
     isStaff,
     now,
@@ -457,9 +590,28 @@ export function OperatorNotifications() {
       document.title =
         document.title === alertTitle ? attentionTitle : alertTitle;
     }, 1000);
+    let appBadgeVisible = true;
+    let badgeWarningLogged = false;
+    const appBadgeTimer = window.setInterval(() => {
+      appBadgeVisible = !appBadgeVisible;
+      const reportBadgeError = (error: unknown) => {
+        if (badgeWarningLogged) return;
+        badgeWarningLogged = true;
+        console.warn("Não foi possível pulsar o ícone do aplicativo.", error);
+      };
+      if (appBadgeVisible && typeof navigator.setAppBadge === "function") {
+        void navigator.setAppBadge(1).catch(reportBadgeError);
+      } else if (
+        !appBadgeVisible &&
+        typeof navigator.clearAppBadge === "function"
+      ) {
+        void navigator.clearAppBadge().catch(reportBadgeError);
+      }
+    }, 1000);
 
     return () => {
       window.clearInterval(titleTimer);
+      window.clearInterval(appBadgeTimer);
       document.title = originalTitle;
       if (typeof navigator.clearAppBadge === "function") {
         void navigator.clearAppBadge().catch((error: unknown) => {
@@ -573,7 +725,8 @@ export function OperatorNotifications() {
   if (
     !alarm ||
     !isStaff ||
-    movementSettings.fullscreenReminderEnabled === false ||
+    nativeAlert?.reservationId !== alarm.id ||
+    nativeAlert.mode !== "web" ||
     typeof document === "undefined"
   ) return null;
 
@@ -629,7 +782,7 @@ export function OperatorNotifications() {
                 <button
                   type="button"
                   onClick={() => void enableDesktopNotifications()}
-                  className="rounded-full border border-orange-300 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-900 transition hover:bg-orange-100"
+                  className="rounded-full border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-900 transition hover:bg-blue-100"
                 >
                   Ativar aviso do Windows
                 </button>
@@ -640,7 +793,7 @@ export function OperatorNotifications() {
               </div>
             )}
           {desktopNotificationPermission === "denied" && (
-            <p className="mt-2 text-xs text-orange-800">
+            <p className="mt-2 text-xs text-blue-800">
               Avisos do Windows bloqueados. Libere as notificações deste site no navegador.
             </p>
           )}
@@ -664,7 +817,7 @@ export function OperatorNotifications() {
                     <p className="text-xl font-black text-[#102b4d]">
                       {reservation.start}–{reservation.end}
                     </p>
-                    <span className="rounded-full border border-[#f0b400] bg-[#ffd84d] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#684900]">
+                    <span className="rounded-full border border-[#93c5fd] bg-[#dbeafe] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#1d4ed8]">
                       {reservation.cart}
                     </span>
                   </div>
@@ -707,7 +860,7 @@ export function OperatorNotifications() {
           <>
             <div className="mt-5 rounded-[22px] border border-[#bfd6f6] bg-white p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#8a6b1d]">
+                <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#2f5e8f]">
                   Agendamento
                 </p>
                 {!isEarlyReminder && alarmQueue.length > 1 && (
@@ -720,7 +873,7 @@ export function OperatorNotifications() {
                 <p className="text-xl font-black tracking-[-0.04em] text-[#102b4d]">
                   {alarm.start}–{alarm.end}
                 </p>
-                <span className="rounded-full border border-[#f0b400] bg-[linear-gradient(135deg,#fff3a6_0%,#ffd84d_100%)] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#684900] shadow-[0_2px_8px_rgba(240,180,0,0.2)]">
+                <span className="rounded-full border border-[#93c5fd] bg-[linear-gradient(135deg,#eff6ff_0%,#bfdbfe_100%)] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#1d4ed8] shadow-[0_2px_8px_rgba(37,99,235,0.18)]">
                   {alarm.cart}
                 </span>
               </div>

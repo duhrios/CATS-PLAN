@@ -132,6 +132,13 @@ describe('Campus data core logic', () => {
     });
   });
 
+  it("keeps the movement reminder enabled for legacy settings", () => {
+    expect(normalizeMovementSettings({
+      ...defaultMovementSettings,
+      fullscreenReminderEnabled: false,
+    }).fullscreenReminderEnabled).toBe(true);
+  });
+
   it('overrides a legacy enabled transition setting in storage and on updates', () => {
     window.localStorage.setItem('controle-carrinhos-clean-default-v3', '1');
     window.localStorage.setItem(

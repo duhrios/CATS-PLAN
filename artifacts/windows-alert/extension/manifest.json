@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Controle de Carrinhos — Alertas do Windows",
+  "version": "1.0.0",
+  "description": "Exibe os alertas de movimentação em uma janela nativa do Windows.",
+  "permissions": ["nativeMessaging"],
+  "background": {
+    "service_worker": "service-worker.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://controle-carrinhos-eight.vercel.app/*",
+        "http://localhost:4173/*",
+        "http://localhost:5173/*"
+      ],
+      "js": ["content-script.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

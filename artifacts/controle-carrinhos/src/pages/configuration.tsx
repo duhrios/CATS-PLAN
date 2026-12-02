@@ -695,10 +695,6 @@ export function ConfigurationPage() {
           <input type="checkbox" checked={movementSettings.earlyWarningEnabled} onChange={(event) => updateMovementSettings({ ...movementSettings, earlyWarningEnabled: event.target.checked })} className="h-4 w-4 accent-[hsl(var(--primary))]" />
           Avisar quando o TI movimentar o carrinho antecipadamente
         </label>
-        <label className="flex h-fit items-center gap-2 rounded-lg border border-[hsl(var(--border))] p-2 text-xs font-semibold sm:col-span-2">
-          <input type="checkbox" checked={movementSettings.fullscreenReminderEnabled !== false} onChange={(event) => updateMovementSettings({ ...movementSettings, fullscreenReminderEnabled: event.target.checked })} className="h-4 w-4 accent-[hsl(var(--primary))]" />
-          Exibir lembrete de movimentação sobre a tela em todo o projeto
-        </label>
       </div>
     </SectionCard>
     <SectionCard

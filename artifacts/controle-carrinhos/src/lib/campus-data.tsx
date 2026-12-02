@@ -930,6 +930,7 @@ export const normalizeMovementSettings = (
   ...defaultMovementSettings,
   ...settings,
   allowCartATransitionScheduling: false,
+  fullscreenReminderEnabled: true,
 });
 
 function readStorage<T>(key: string, fallback: T): T {
