@@ -18,6 +18,8 @@ foreach ($fileName in @("NativeMessagingHost.exe", "com.controlecarrinhos.alerts
     }
 }
 if (Test-Path -LiteralPath $installDirectory) {
+    Get-ChildItem -LiteralPath $installDirectory -Filter "NativeMessagingHost-*.exe" -File |
+        Remove-Item -Force
     $remainingFiles = Get-ChildItem -LiteralPath $installDirectory -Force |
         Select-Object -First 1
     if (-not $remainingFiles) {

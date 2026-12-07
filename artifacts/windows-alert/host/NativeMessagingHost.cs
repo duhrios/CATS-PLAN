@@ -360,16 +360,17 @@ internal static class AlertWindow
             return;
         }
 
+        var targetBounds = WindowAttention.GetForegroundScreenBounds();
         CloseCurrent(false);
-        backdrop = new AlertBackdrop();
+        backdrop = new AlertBackdrop(targetBounds);
         backdrop.Show();
-        current = new AlertForm(alert);
+        current = new AlertForm(alert, targetBounds);
         current.FormClosed += delegate
         {
             current = null;
             CloseBackdrop();
         };
-        current.Show();
+        current.Show(backdrop);
         current.BringToFront();
         current.Activate();
         WindowAttention.Start();
@@ -408,9 +409,9 @@ internal static class AlertWindow
 
 internal sealed class AlertBackdrop : Form
 {
-    internal AlertBackdrop()
+    internal AlertBackdrop(Rectangle bounds)
     {
-        Bounds = WindowAttention.GetAppWindowBounds();
+        Bounds = bounds;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
@@ -457,7 +458,7 @@ internal sealed class AlertForm : Form
 
     internal string AlertId { get { return alert.Id; } }
 
-    internal AlertForm(AlertData data)
+    internal AlertForm(AlertData data, Rectangle targetBounds)
     {
         alert = data;
         Text = "Alerta de movimentação · Controle de Carrinhos";
@@ -476,26 +477,26 @@ internal sealed class AlertForm : Form
 
         clockLabel = CreateLabel(
             DateTime.Now.ToString("HH:mm:ss"),
-            28, 20, 520, 46, 26F, FontStyle.Bold,
+            20, 14, 416, 42, 26F, FontStyle.Bold,
             Color.FromArgb(15, 35, 64), ContentAlignment.MiddleCenter);
         Controls.Add(clockLabel);
 
         titleLabel = CreateLabel(
             "Alarme de movimentação",
-            28, 72, 520, 32, 18F, FontStyle.Bold,
+            20, 60, 416, 30, 18F, FontStyle.Bold,
             Color.FromArgb(15, 35, 64), ContentAlignment.MiddleCenter);
         Controls.Add(titleLabel);
 
         descriptionLabel = CreateLabel(
             "",
-            28, 108, 520, 20, 9.5F, FontStyle.Regular,
+            20, 92, 416, 20, 9.5F, FontStyle.Regular,
             Color.FromArgb(71, 85, 105), ContentAlignment.MiddleCenter);
         Controls.Add(descriptionLabel);
 
         var card = new Panel
         {
             Left = 20,
-            Top = 154,
+            Top = 122,
             Width = 416,
             Height = 156,
             BackColor = Color.White,
@@ -514,13 +515,13 @@ internal sealed class AlertForm : Form
 
         var eyebrow = CreateLabel(
             "AGENDAMENTO",
-            16, 10, 250, 18, 7.5F, FontStyle.Bold,
+            16, 10, 180, 18, 7.5F, FontStyle.Bold,
             Color.FromArgb(47, 94, 143), ContentAlignment.MiddleLeft);
         card.Controls.Add(eyebrow);
 
         queueLabel = CreateLabel(
             "",
-            258, 10, 246, 18, 8F, FontStyle.Bold,
+            196, 10, 204, 18, 8F, FontStyle.Bold,
             Color.FromArgb(47, 94, 143), ContentAlignment.MiddleRight);
         card.Controls.Add(queueLabel);
 
@@ -528,7 +529,7 @@ internal sealed class AlertForm : Form
         {
             Left = 16,
             Top = 34,
-            Width = 148,
+            Width = 126,
             Height = 29,
             ForeColor = Color.FromArgb(16, 43, 77),
             BackColor = Color.Transparent,
@@ -540,7 +541,7 @@ internal sealed class AlertForm : Form
 
         var cartBadge = new Panel
         {
-            Left = 146,
+            Left = 148,
             Top = 38,
             Width = 86,
             Height = 23,
@@ -597,19 +598,19 @@ internal sealed class AlertForm : Form
         previousRoomLabel.Padding = new Padding(8, 0, 8, 0);
         card.Controls.Add(previousRoomLabel);
 
-        previousButton = CreateButton("‹", 20, 306, 44, false);
+        previousButton = CreateButton("‹", 20, 291, 44, false);
         previousButton.Click += delegate { RequestAction("previous"); };
         Controls.Add(previousButton);
 
-        nextButton = CreateButton("›", 72, 306, 44, false);
+        nextButton = CreateButton("›", 72, 291, 44, false);
         nextButton.Click += delegate { RequestAction("next"); };
         Controls.Add(nextButton);
 
-        acknowledgeButton = CreateButton("OK", 20, 306, 202, false);
+        acknowledgeButton = CreateButton("OK", 20, 291, 202, false);
         acknowledgeButton.Click += delegate { RequestAction("acknowledge"); };
         Controls.Add(acknowledgeButton);
 
-        moveButton = CreateButton("Movimentar", 230, 306, 206, true);
+        moveButton = CreateButton("Movimentar", 230, 291, 206, true);
         moveButton.Click += delegate { RequestAction("move"); };
         Controls.Add(moveButton);
 
@@ -630,7 +631,7 @@ internal sealed class AlertForm : Form
         {
             if (!closeSilently) NativeMessagingHost.SendAlertEvent("acknowledge", alert.Id);
         };
-        PlaceOnPwaScreen();
+        PlaceOnAlertScreen(targetBounds);
     }
 
     internal void UpdateAlert(AlertData data)
@@ -687,7 +688,7 @@ internal sealed class AlertForm : Form
             previousButton.Visible = false;
             nextButton.Visible = false;
             moveButton.Visible = false;
-            acknowledgeButton.Left = (Width - 190) / 2;
+            acknowledgeButton.Left = (ClientSize.Width - 190) / 2;
             acknowledgeButton.Width = 190;
             return;
         }
@@ -843,11 +844,10 @@ internal sealed class AlertForm : Form
         return path;
     }
 
-    private void PlaceOnPwaScreen()
+    private void PlaceOnAlertScreen(Rectangle targetBounds)
     {
-        var area = WindowAttention.GetAppWindowBounds();
-        Left = area.Left + (area.Width - Width) / 2;
-        Top = area.Top + (area.Height - Height) / 2;
+        Left = targetBounds.Left + (targetBounds.Width - Width) / 2;
+        Top = targetBounds.Top + (targetBounds.Height - Height) / 2;
     }
 }
 
@@ -869,15 +869,6 @@ internal static class WindowAttention
         public uint Timeout;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct WindowBounds
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
     private delegate bool EnumWindowsCallback(IntPtr window, IntPtr parameter);
 
     [DllImport("user32.dll")]
@@ -895,28 +886,17 @@ internal static class WindowAttention
     [DllImport("user32.dll")]
     private static extern bool FlashWindowEx(ref FlashInfo info);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool GetWindowRect(IntPtr window, out WindowBounds bounds);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
 
-    internal static Rectangle GetAppWindowBounds()
+    internal static Rectangle GetForegroundScreenBounds()
     {
-        var window = FindAppWindow();
-        WindowBounds bounds;
-        if (window != IntPtr.Zero && GetWindowRect(window, out bounds))
-        {
-            var appBounds = Rectangle.FromLTRB(
-                bounds.Left,
-                bounds.Top,
-                bounds.Right,
-                bounds.Bottom);
-            if (appBounds.Width >= 576 && appBounds.Height >= 400)
-                return appBounds;
-        }
-
-        var primaryScreen = Screen.PrimaryScreen;
-        return primaryScreen == null
-            ? new Rectangle(0, 0, 576, 400)
-            : primaryScreen.WorkingArea;
+        var foregroundWindow = GetForegroundWindow();
+        var screen = foregroundWindow == IntPtr.Zero
+            ? Screen.PrimaryScreen
+            : Screen.FromHandle(foregroundWindow);
+        if (screen != null) return screen.Bounds;
+        throw new InvalidOperationException("Não foi possível identificar a tela ativa do Windows.");
     }
 
     internal static IntPtr FindAppWindow()

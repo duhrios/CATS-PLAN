@@ -202,6 +202,8 @@ describe("operator custom tone settings", () => {
     expect(preview).toHaveTextContent(
       "Prévia de tela. Nenhuma movimentação será registrada.",
     );
+    expect(preview).toHaveClass("h-[350px]", "max-w-[456px]");
+    expect(screen.getByText("10:20–11:05")).toHaveClass("whitespace-nowrap");
     expect(preview).toHaveTextContent("Carrinho A");
     expect(preview.parentElement?.parentElement).toBe(document.body);
     expect(playOperatorAlert).not.toHaveBeenCalled();

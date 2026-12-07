@@ -2,9 +2,12 @@
 
 Esta integração opcional exibe a movimentação numa janela sempre visível que
 reproduz o layout do alerta do app, com o conteúdo de fundo escurecido, e tenta
-piscar o ícone da PWA na barra de tarefas. Ela deve ser instalada somente nas
-máquinas de ADM/TI. Professores e demais computadores continuam usando o alerta
-do site, sem instalar nada.
+piscar o ícone da PWA na barra de tarefas. A sobreposição cobre o monitor que
+estava em uso quando o alerta foi disparado, mesmo que outro aplicativo esteja
+em primeiro plano. O app/PWA precisa continuar aberto em segundo plano para
+detectar o horário da movimentação; fechar o app encerra o monitoramento.
+Ela deve ser instalada somente nas máquinas de ADM/TI. Professores e demais
+computadores continuam usando o alerta do site, sem instalar nada.
 
 ## Requisitos
 
@@ -35,8 +38,11 @@ do site, sem instalar nada.
 
 Ao atualizar esta distribuição, substitua os arquivos da pasta da extensão e
 clique em **Recarregar** no cartão dela em `chrome://extensions` ou
-`edge://extensions`. O host nativo não precisa ser reinstalado se o ID da
-extensão permanecer o mesmo.
+`edge://extensions`. Para atualizar o host após uma alteração no código C#,
+execute novamente o comando de instalação acima com o mesmo ID. Cada versão do
+host é compilada em um executável versionado, permitindo atualizar mesmo quando
+o navegador ainda mantém a versão anterior aberta. Depois, recarregue a extensão
+e reabra o app para que o navegador inicie o host atualizado.
 
 Ao disparar um alerta, a janela nativa é usada apenas depois que o host confirma
 que a exibiu. Se a extensão/host estiver ausente, bloqueado ou desconectado, o
@@ -45,9 +51,15 @@ fila são sincronizadas com o app.
 
 ## Remoção
 
-Execute `powershell -NoProfile -ExecutionPolicy Bypass -File .\uninstall.ps1`
-na pasta `host`. Isso remove o registro de Native Messaging e os dois arquivos
-instalados na conta atual.
+Feche as janelas do app e do navegador para liberar o host nativo. Em seguida,
+execute na pasta `host`:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\uninstall.ps1
+```
+
+Isso remove o registro de Native Messaging e os arquivos do host instalados na
+conta atual.
 
 ## Limites
 

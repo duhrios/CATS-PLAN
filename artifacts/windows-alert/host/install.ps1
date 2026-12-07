@@ -9,14 +9,18 @@ if ($ExtensionId -notmatch "^[a-p]{32}$") {
 }
 
 $installDirectory = Join-Path $env:LOCALAPPDATA "ControleCarrinhos\NativeHost"
-$hostPath = Join-Path $installDirectory "NativeMessagingHost.exe"
+$sourcePath = Join-Path $PSScriptRoot "NativeMessagingHost.cs"
+$sourceHash = (Get-FileHash -LiteralPath $sourcePath -Algorithm SHA256).Hash.Substring(0, 12).ToLowerInvariant()
+$hostPath = Join-Path $installDirectory "NativeMessagingHost-$sourceHash.exe"
 $manifestPath = Join-Path $installDirectory "com.controlecarrinhos.alerts.json"
 $buildScript = Join-Path $PSScriptRoot "build-host.ps1"
 
 New-Item -ItemType Directory -Path $installDirectory -Force | Out-Null
-& $buildScript -OutputPath $hostPath
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $hostPath)) {
-    throw "O host nativo não foi compilado."
+if (-not (Test-Path -LiteralPath $hostPath)) {
+    & $buildScript -OutputPath $hostPath
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $hostPath)) {
+        throw "O host nativo não foi compilado."
+    }
 }
 
 $manifest = [ordered]@{
