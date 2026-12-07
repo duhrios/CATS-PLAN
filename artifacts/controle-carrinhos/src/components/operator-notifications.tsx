@@ -85,6 +85,8 @@ export function OperatorNotifications() {
   const [desktopNotificationError, setDesktopNotificationError] = useState("");
   const alarmQueueRef = useRef<Reservation[]>([]);
   const alertedReservationsRef = useRef(new Set<number>());
+  const principalAlertedReservationsRef = useRef(new Set<number>());
+  const dismissedReservationsRef = useRef(new Set<number>());
   const movementRequestReservationIdsRef = useRef(new Set<number>());
   const fallbackNotifiedReservationIdsRef = useRef(new Set<number>());
   const requestCountsRef = useRef(new Map<number, CartMovement>());
@@ -148,10 +150,12 @@ export function OperatorNotifications() {
     alarmStopRef.current = null;
   };
   const acknowledgeAlarm = () => {
+    if (alarm) dismissedReservationsRef.current.add(alarm.id);
     stopAlarm();
     alarmQueueRef.current = [];
     movementRequestReservationIdsRef.current.clear();
     fallbackNotifiedReservationIdsRef.current.clear();
+    alertedReservationsRef.current.clear();
     setAlarmQueue([]);
     setAlarmIndex(0);
   };
@@ -531,8 +535,27 @@ export function OperatorNotifications() {
     const currentAlarmIds = new Set(
       alarmQueueRef.current.map((reservation) => reservation.id),
     );
+    const firstPrincipalIds = new Set<number>();
+    dueReservations.forEach((reservation) => {
+      const [startHour, startMinute] = reservation.start.split(":").map(Number);
+      const startMinutes = startHour * 60 + startMinute;
+      if (currentMinutes >= startMinutes) {
+        if (!principalAlertedReservationsRef.current.has(reservation.id)) {
+          firstPrincipalIds.add(reservation.id);
+          dismissedReservationsRef.current.delete(reservation.id);
+        }
+        principalAlertedReservationsRef.current.add(reservation.id);
+      }
+      alertedReservationsRef.current.add(reservation.id);
+    });
     const newReservations = dueReservations.filter(
-      (reservation) => !currentAlarmIds.has(reservation.id),
+      (reservation) => {
+        if (currentAlarmIds.has(reservation.id)) return false;
+        if (dismissedReservationsRef.current.has(reservation.id)) return false;
+        const [startHour, startMinute] = reservation.start.split(":").map(Number);
+        const startMinutes = startHour * 60 + startMinute;
+        return currentMinutes < startMinutes || firstPrincipalIds.has(reservation.id);
+      },
     );
     if (newReservations.length === 0) return;
     newReservations.forEach((reservation) =>

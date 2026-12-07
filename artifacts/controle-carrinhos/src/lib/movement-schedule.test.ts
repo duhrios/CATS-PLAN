@@ -172,6 +172,34 @@ describe("operator movement schedule rules", () => {
     ).toEqual([1, 2, 3]);
   });
 
+  it("allows the principal alarm at the exact start after an early warning", () => {
+    const reservationAtStart = reservation({
+      start: "10:20",
+      end: "11:05",
+    });
+
+    expect(
+      getDueMovementNotifications(
+        [reservationAtStart],
+        [],
+        10 * 60 + 10,
+        true,
+        10,
+        [],
+      ).map(({ id }) => id),
+    ).toEqual([1]);
+    expect(
+      getDueMovementNotifications(
+        [reservationAtStart],
+        [],
+        10 * 60 + 20,
+        true,
+        10,
+        [1],
+      ).map(({ id }) => id),
+    ).toEqual([1]);
+  });
+
   it("does not raise reminders for reservations whose time has already passed", () => {
     const past = reservation({ start: "07:45", end: "08:30" });
     expect(

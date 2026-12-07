@@ -140,7 +140,7 @@ export function getDueMovementNotifications(
   const alreadyInRoom = getAlreadyInRoomReservationIds(reservations, movements);
   const movementByReservation = new Map(movements.map((movement) => [movement.reservationId, movement]));
   return reservations.filter((reservation) => {
-    if (alreadyAlertedIds.includes(reservation.id) || alreadyInRoom.has(reservation.id)) return false;
+    if (alreadyInRoom.has(reservation.id)) return false;
 
     const movement = movementByReservation.get(reservation.id);
     if (
@@ -155,6 +155,10 @@ export function getDueMovementNotifications(
     const [endHour, endMinute] = reservation.end.split(":").map(Number);
     const startMinutes = startHour * 60 + startMinute;
     const endMinutes = endHour * 60 + endMinute;
+    if (
+      alreadyAlertedIds.includes(reservation.id) &&
+      currentMinutes < startMinutes
+    ) return false;
     const alertStart = earlyWarningEnabled ? startMinutes - earlyWarningMinutes : startMinutes;
     return currentMinutes >= alertStart && currentMinutes < endMinutes;
   }).sort((a, b) => a.start.localeCompare(b.start) || a.id - b.id);
