@@ -1767,7 +1767,7 @@ function QuickAccess({
                                 <span className="px-1.5 py-1">Turma · Professor</span>
                               </div>
                               {rows.length === 0 ? (
-                                <div className="grid h-16 grid-cols-[96px_minmax(0,1fr)] text-[11px] text-slate-500">
+                                <div className="grid h-16 grid-cols-[96px_minmax(0,1fr)] border-b border-[#b9c4d1] text-[11px] text-slate-500">
                                   <span className="border-r border-[#d5dce5] px-1 py-2">—</span>
                                   <span className="px-1.5 py-2">Sem horários</span>
                                 </div>
@@ -1818,7 +1818,7 @@ function QuickAccess({
                                   slot ? "transition-colors" : ""
                                 } ${
                                   row.reservations.length > 0
-                                    ? "min-h-14"
+                                    ? "h-8 min-h-14"
                                     : "h-8 overflow-hidden"
                                 } ${
                                   isDropTarget

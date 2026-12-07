@@ -416,7 +416,8 @@ export const normalizeCartSchedules = (value: unknown): Record<string, CartSched
     if (
       !defaultCartSchedules[cartName] &&
       morning.length === 0 &&
-      afternoon.length === 0
+      afternoon.length === 0 &&
+      !schedule.weekdays
     ) {
       const standardSchedule = buildCartSchedule(cartName);
       morning = standardSchedule["Manhã"];
@@ -443,7 +444,10 @@ export const normalizeCartSchedules = (value: unknown): Record<string, CartSched
         weekdays[weekday as CartScheduleWeekday] = dayPeriods;
       });
     }
-    if (!Array.isArray(weekdays[5]?.Tarde)) {
+    if (
+      defaultCartSchedules[cartName] &&
+      !Array.isArray(weekdays[5]?.Tarde)
+    ) {
       weekdays[5] = {
         ...weekdays[5],
         Tarde: filterCartATransitionSlots(

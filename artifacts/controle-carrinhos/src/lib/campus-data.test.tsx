@@ -475,6 +475,23 @@ describe('Campus data core logic', () => {
     }));
   });
 
+  it('preserves deleted afternoon schedules for newly added carts', () => {
+    const normalized = normalizeCartSchedules({
+      "Carrinho T": {
+        "Manhã": [{ id: "morning", start: "07:00", end: "07:45" }],
+        "Tarde": [],
+        weekdays: {
+          5: {
+            "Tarde": [],
+          },
+        },
+      },
+    });
+
+    expect(normalized["Carrinho T"]["Tarde"]).toEqual([]);
+    expect(normalized["Carrinho T"].weekdays?.[5]?.Tarde).toEqual([]);
+  });
+
   it('keeps schedules empty until an administrator configures a cart', () => {
     const { result } = renderHook(() => useCampusData(), { wrapper });
 
