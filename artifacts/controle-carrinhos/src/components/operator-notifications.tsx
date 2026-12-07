@@ -1,7 +1,7 @@
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Button, todayISO } from "@/components/app-ui";
+import { MovementAlarmDialog } from "@/components/movement-alarm-dialog";
 import {
   movementChangeEventName,
   movementStorageKey,
@@ -901,37 +901,35 @@ export function OperatorNotifications() {
 
   return createPortal(
     <div style={overlayStyle} data-testid="global-movement-reminder">
-      <section
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="operator-alarm-title"
-        aria-describedby="operator-alarm-description"
-        className="max-h-[min(90dvh,760px)] w-full max-w-[450px] overflow-y-auto rounded-[28px] border border-[#d7e4f6] bg-[linear-gradient(135deg,#eaf3ff_0%,#dfeeff_28%,#ffffff_100%)] p-5 text-slate-800 shadow-[0_28px_90px_rgba(4,20,45,0.45)]"
-      >
-        <div className="text-center">
-          <p className="font-data text-4xl font-semibold tracking-tight text-[#0f2340]">
-            {new Date(now).toLocaleTimeString("pt-BR", {
-              hour: "2-digit",
-              minute: "2-digit",
-              second: "2-digit",
-            })}
-          </p>
-          <h2
-            id="operator-alarm-title"
-            className="mt-2 text-2xl font-black text-[#0f2340]"
-          >
-            Alarme de movimentação
-          </h2>
-          <p
-            id="operator-alarm-description"
-            className="mt-1 text-sm text-slate-600"
-          >
-            {isEarlyReminder
-              ? "Uma movimentação está próxima do horário."
-              : "Há um carrinho aguardando para ser levado à sala."}
-          </p>
-        </div>
-        {operatorSettings.notificationMode === "classic" && !isEarlyReminder ? (
+      {operatorSettings.notificationMode === "classic" && !isEarlyReminder ? (
+        <section
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="operator-alarm-title"
+          aria-describedby="operator-alarm-description"
+          className="max-h-[min(90dvh,760px)] w-full max-w-[450px] overflow-y-auto rounded-[28px] border border-[#d7e4f6] bg-[linear-gradient(135deg,#eaf3ff_0%,#dfeeff_28%,#ffffff_100%)] p-5 text-slate-800 shadow-[0_28px_90px_rgba(4,20,45,0.45)]"
+        >
+          <div className="text-center">
+            <p className="font-data text-4xl font-semibold tracking-tight text-[#0f2340]">
+              {new Date(now).toLocaleTimeString("pt-BR", {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+              })}
+            </p>
+            <h2
+              id="operator-alarm-title"
+              className="mt-2 text-2xl font-black text-[#0f2340]"
+            >
+              Alarme de movimentação
+            </h2>
+            <p
+              id="operator-alarm-description"
+              className="mt-1 text-sm text-slate-600"
+            >
+              Há um carrinho aguardando para ser levado à sala.
+            </p>
+          </div>
           <div className="mt-5 space-y-3">
             {alarmQueue.map((reservation) => {
               const early =
@@ -984,101 +982,39 @@ export function OperatorNotifications() {
               );
             })}
           </div>
-        ) : (
-          <>
-            <div className="mt-5 rounded-[22px] border border-[#bfd6f6] bg-white p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#2f5e8f]">
-                  Agendamento
-                </p>
-                {!isEarlyReminder && alarmQueue.length > 1 && (
-                  <span className="text-xs font-bold text-[#2f5e8f]">
-                    Movimentação {alarmIndex + 1} de {alarmQueue.length}
-                  </span>
-                )}
-              </div>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <p className="text-xl font-black tracking-[-0.04em] text-[#102b4d]">
-                  {alarm.start}–{alarm.end}
-                </p>
-                <span className="rounded-full border border-[#93c5fd] bg-[linear-gradient(135deg,#eff6ff_0%,#bfdbfe_100%)] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#1d4ed8] shadow-[0_2px_8px_rgba(37,99,235,0.18)]">
-                  {alarm.cart}
-                </span>
-              </div>
-              <p className="mt-1 text-base font-semibold text-slate-800">
-                {alarm.className}
-              </p>
-              <p className="mt-1 text-sm font-medium text-slate-700">
-                {alarm.room} · {alarm.teacher}
-              </p>
-              {isEarlyReminder ? (
-                <p className="mt-2 text-xs leading-5 text-slate-500">
-                  A movimentação estará disponível no horário previsto. Para
-                  mover antes, acesse a Área do TI.
-                </p>
-              ) : (
-                <p className="mt-1 text-xs text-slate-500">
-                  Movimentar como <strong>{actor}</strong>
-                </p>
-              )}
-              {previousCartReservation && (
-                <p className="mt-2 rounded-lg border border-[#dfe9f9] bg-[#f3f8ff] px-2.5 py-2 text-xs font-semibold text-[#234b79]">
-                  Último uso do carrinho: {previousCartReservation.room}
-                </p>
-              )}
-            </div>
-            <div className={`mt-4 flex items-center gap-2 ${isEarlyReminder ? "justify-center" : ""}`}>
-              {!isEarlyReminder && alarmQueue.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setAlarmIndex(
-                        (index) =>
-                          (index - 1 + alarmQueue.length) % alarmQueue.length,
-                      )
-                    }
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#bfd1e7] bg-white text-[#174d8d] hover:bg-[#eef6ff]"
-                    aria-label="Movimentação anterior"
-                  >
-                    <ChevronLeft size={20} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAlarmIndex((index) => (index + 1) % alarmQueue.length)}
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#bfd1e7] bg-white text-[#174d8d] hover:bg-[#eef6ff]"
-                    aria-label="Próxima movimentação"
-                  >
-                    <ChevronRight size={20} />
-                  </button>
-                </>
-              )}
-              <Button
-                size="sm"
-                variant="secondary"
-                className={`min-h-11 ${isEarlyReminder ? "w-full max-w-[190px]" : "flex-1"}`}
-                onClick={acknowledgeAlarm}
-              >
-                OK
-              </Button>
-              {!isEarlyReminder && (
-                <Button
-                  size="sm"
-                  className="min-h-11 flex-1"
-                  onClick={() => handleAlarmMove(alarm)}
-                >
-                  <Check size={14} /> Movimentar
-                </Button>
-              )}
-            </div>
-            {!isEarlyReminder && alarmQueue.length > 1 && (
-              <p className="mt-3 text-center text-[11px] text-slate-600">
-                Use as setas para alternar entre as movimentações.
-              </p>
-            )}
-          </>
-        )}
-      </section>
+        </section>
+      ) : (
+        <MovementAlarmDialog
+          now={now}
+          description={
+            isEarlyReminder
+              ? "Uma movimentação está próxima do horário."
+              : "Há um carrinho aguardando para ser levado à sala."
+          }
+          start={alarm.start}
+          end={alarm.end}
+          cart={alarm.cart}
+          className={alarm.className}
+          room={alarm.room}
+          teacher={alarm.teacher}
+          actor={actor}
+          isEarlyReminder={isEarlyReminder}
+          queue={
+            alarmQueue.length > 1
+              ? { current: alarmIndex + 1, total: alarmQueue.length }
+              : undefined
+          }
+          previousRoom={previousCartReservation?.room}
+          onAcknowledge={acknowledgeAlarm}
+          onMove={() => handleAlarmMove(alarm)}
+          onPrevious={() =>
+            setAlarmIndex((index) => (index - 1 + alarmQueue.length) % alarmQueue.length)
+          }
+          onNext={() =>
+            setAlarmIndex((index) => (index + 1) % alarmQueue.length)
+          }
+        />
+      )}
     </div>,
     document.body,
   );

@@ -17,6 +17,7 @@ import {
   SectionCard,
   inputClass,
 } from "@/components/app-ui";
+import { MovementAlarmDialog } from "@/components/movement-alarm-dialog";
 import {
   operatorSettingsChangeEventName,
   operatorSettingsStorageKey,
@@ -500,73 +501,20 @@ export function OperatorSettingsPage({
       {embedded && isTestingScreen && typeof document !== "undefined" &&
         createPortal(
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-          <section
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="operator-alarm-preview-title"
-            aria-describedby="operator-alarm-preview-description"
-            data-testid="operator-alarm-preview"
-            className="relative h-[350px] max-h-[calc(100dvh_-_32px)] w-full max-w-[456px] overflow-y-auto overflow-x-hidden rounded-[28px] border border-[#d7e4f6] bg-[linear-gradient(135deg,#eaf3ff_0%,#dfeeff_28%,#ffffff_100%)] text-slate-800 shadow-[0_28px_90px_rgba(4,20,45,0.45)]"
-          >
-              <p className="absolute left-5 right-5 top-[14px] h-[42px] text-center font-data text-4xl font-semibold leading-[42px] tracking-tight text-[#0f2340]">
-                {new Date().toLocaleTimeString("pt-BR", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                  second: "2-digit",
-                })}
-              </p>
-              <h2
-                id="operator-alarm-preview-title"
-                className="absolute left-5 right-5 top-[60px] m-0 h-[30px] text-center text-[22px] font-black leading-[30px] text-[#0f2340]"
-              >
-                Alarme de movimentação
-              </h2>
-              <p
-                id="operator-alarm-preview-description"
-                className="absolute left-5 right-5 top-[92px] h-5 text-center text-[13px] leading-5 text-slate-600"
-              >
-                Prévia de tela. Nenhuma movimentação será registrada.
-              </p>
-            <div className="absolute left-5 right-5 top-[122px] h-[156px] rounded-[22px] border border-[#bfd6f6] bg-white p-4">
-              <p className="absolute left-4 right-4 top-[10px] h-[18px] text-[10px] font-bold uppercase leading-[18px] tracking-[0.24em] text-[#2f5e8f]">
-                Agendamento
-              </p>
-              <div className="absolute left-4 top-[34px] flex h-[29px] items-center gap-[6px] whitespace-nowrap">
-                <p className="w-[126px] shrink-0 whitespace-nowrap text-[20px] font-black leading-[29px] tracking-[-0.04em] text-[#102b4d]">
-                  10:20–11:05
-                </p>
-                <span className="flex h-[23px] w-[86px] shrink-0 items-center justify-center rounded-full border border-[#93c5fd] bg-[linear-gradient(135deg,#eff6ff_0%,#bfdbfe_100%)] text-[10px] font-black uppercase tracking-[0.12em] text-[#1d4ed8]">
-                  Carrinho A
-                </span>
-              </div>
-              <p className="absolute left-4 right-4 top-[65px] h-6 text-[15px] font-semibold leading-6 text-slate-800">
-                7º ano A
-              </p>
-              <p className="absolute left-4 right-4 top-[88px] h-[22px] text-[13px] font-medium leading-[22px] text-slate-700">
-                Sala 12 · Professora Ana
-              </p>
-              <p className="absolute left-4 right-4 top-[111px] h-[34px] text-[11px] leading-[17px] text-slate-500">
-                Movimentar como <strong>Operador de teste</strong>
-              </p>
-            </div>
-            <div className="absolute left-5 right-5 top-[291px] grid h-11 grid-cols-[202fr_206fr] gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                className="h-11 min-h-11 rounded-[12px] border-[#cbd5e1] text-xs"
-                onClick={closeScreenTest}
-              >
-                OK
-              </Button>
-              <Button
-                size="sm"
-                className="h-11 min-h-11 rounded-[12px] text-xs"
-                onClick={closeScreenTest}
-              >
-                Movimentar
-              </Button>
-            </div>
-          </section>
+          <MovementAlarmDialog
+            now={Date.now()}
+            description="Prévia de tela. Nenhuma movimentação será registrada."
+            start="10:20"
+            end="11:05"
+            cart="Carrinho A"
+            className="7º ano A"
+            room="Sala 12"
+            teacher="Professora Ana"
+            actor="Operador de teste"
+            testId="operator-alarm-preview"
+            onAcknowledge={closeScreenTest}
+            onMove={closeScreenTest}
+          />
         </div>,
         document.body,
       )}

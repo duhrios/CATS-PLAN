@@ -533,9 +533,9 @@ internal sealed class AlertForm : Form
             Height = 29,
             ForeColor = Color.FromArgb(16, 43, 77),
             BackColor = Color.Transparent,
-            Font = new Font("Segoe UI", 15F, FontStyle.Bold),
+            Font = new Font("Segoe UI", 14F, FontStyle.Bold),
             TextAlign = ContentAlignment.MiddleLeft,
-            AutoEllipsis = true
+            AutoEllipsis = false
         };
         card.Controls.Add(timeLabel);
 

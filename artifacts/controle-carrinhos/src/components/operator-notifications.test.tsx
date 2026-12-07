@@ -366,7 +366,7 @@ describe("global movement reminder", () => {
 
     const alertDialog = await screen.findByRole("alertdialog");
     expect(alertDialog).toBeInTheDocument();
-    expect(alertDialog).toHaveClass("max-w-[450px]");
+    expect(alertDialog).toHaveClass("h-[350px]", "max-w-[456px]");
     await waitFor(() => expect(mocks.showBrowserNotification).toHaveBeenCalledWith(
       "Alerta de movimentação",
       expect.stringContaining("Carrinho A"),
@@ -400,6 +400,7 @@ describe("global movement reminder", () => {
       justifyContent: "center",
     });
     expect(dialog).toHaveTextContent("15:20–16:05");
+    expect(screen.getByText("15:20–16:05")).toHaveClass("whitespace-nowrap");
     await waitFor(() => {
       expect(mocks.playOperatorAlert).toHaveBeenCalledWith(
         expect.objectContaining({ volume: 55, tone: "double" }),
