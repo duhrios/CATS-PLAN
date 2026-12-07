@@ -91,6 +91,7 @@ export function OperatorNotifications() {
   const fallbackNotifiedReservationIdsRef = useRef(new Set<number>());
   const requestCountsRef = useRef(new Map<number, CartMovement>());
   const alarmStopRef = useRef<(() => void) | null>(null);
+  const nativeRenderedPhaseRef = useRef(new Map<number, "early" | "official">());
   const [operatorSettings, setOperatorSettings] = useState(readOperatorSettings);
   const nativeAlertsEnabled =
     operatorSettings.nativeMovementAlertEnabled !== false;
@@ -150,11 +151,15 @@ export function OperatorNotifications() {
     alarmStopRef.current = null;
   };
   const acknowledgeAlarm = () => {
-    if (alarm) dismissedReservationsRef.current.add(alarm.id);
+    if (alarm) {
+      dismissedReservationsRef.current.add(alarm.id);
+      nativeRenderedPhaseRef.current.delete(alarm.id);
+    }
     stopAlarm();
     alarmQueueRef.current = [];
     movementRequestReservationIdsRef.current.clear();
     fallbackNotifiedReservationIdsRef.current.clear();
+    nativeRenderedPhaseRef.current.clear();
     alertedReservationsRef.current.clear();
     setAlarmQueue([]);
     setAlarmIndex(0);
@@ -166,6 +171,7 @@ export function OperatorNotifications() {
     if (nextQueue.length === alarmQueueRef.current.length) return;
     movementRequestReservationIdsRef.current.delete(reservationId);
     fallbackNotifiedReservationIdsRef.current.delete(reservationId);
+    nativeRenderedPhaseRef.current.delete(reservationId);
     if (alarm?.id === reservationId) stopAlarm();
     alarmQueueRef.current = nextQueue;
     setAlarmQueue(nextQueue);
@@ -235,6 +241,10 @@ export function OperatorNotifications() {
     let active = true;
     const reservationId = alarm.id;
     const alertId = String(reservationId);
+    nativeRenderedPhaseRef.current.set(
+      reservationId,
+      isEarlyReminder ? "early" : "official",
+    );
     setNativeAlert({ reservationId, mode: "checking" });
     if (nativeBridgeAvailable === null) {
       return () => {
@@ -288,7 +298,55 @@ export function OperatorNotifications() {
     isStaff,
     nativeAlertsEnabled,
     nativeBridgeAvailable,
+  ]);
+
+  useEffect(() => {
+    if (
+      !alarm ||
+      !isStaff ||
+      isEarlyReminder ||
+      !nativeAlertsEnabled ||
+      nativeBridgeAvailable !== true
+    ) return;
+    if (nativeRenderedPhaseRef.current.get(alarm.id) === "official") return;
+    nativeRenderedPhaseRef.current.set(alarm.id, "official");
+
+    let active = true;
+    void showNativeMovementAlert({
+      id: alarm.id,
+      cart: alarm.cart,
+      start: alarm.start,
+      end: alarm.end,
+      className: alarm.className,
+      room: alarm.room,
+      teacher: alarm.teacher,
+      actor,
+      isEarlyReminder: false,
+      queueIndex: alarmIndex + 1,
+      queueCount: alarmQueue.length,
+    }).then((displayed) => {
+      if (!active) return;
+      setNativeAlert({
+        reservationId: alarm.id,
+        mode: displayed ? "native" : "web",
+      });
+      if (!displayed) notifyFallbackAlert(alarm);
+    }).catch((error: unknown) => {
+      if (!active) return;
+      console.warn("Não foi possível atualizar o alerta nativo.", error);
+      setNativeAlert({ reservationId: alarm.id, mode: "web" });
+      notifyFallbackAlert(alarm);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    alarm?.id,
     isEarlyReminder,
+    isStaff,
+    nativeAlertsEnabled,
+    nativeBridgeAvailable,
     alarmIndex,
     alarmQueue.length,
   ]);

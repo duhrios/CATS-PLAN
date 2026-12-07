@@ -9,8 +9,6 @@ import {
 import { openSyncChannel, showBrowserNotification } from "@/lib/browser-notifications";
 import { getAuthenticatedRole, onAuthenticatedSessionChange } from "@/lib/auth-session";
 import { useNotificationSettings } from "@/lib/notification-settings";
-import { enableOperatorAudio, playOperatorAlert } from "@/lib/operator-audio";
-import { readOperatorSettings } from "@/lib/operator-settings";
 
 type ReservationChange = {
   type: "created" | "updated" | "deleted";
@@ -23,7 +21,7 @@ const reservationBody = (reservation: Reservation) =>
   `${reservation.teacher} · ${reservation.room} · ${reservation.date} às ${reservation.start}`;
 
 export function ReservationNotifications() {
-  const { reservations, movementSettings } = useCampusData();
+  const { reservations } = useCampusData();
   const { settings, loading: settingsLoading, error: settingsError } = useNotificationSettings();
   const [role, setRole] = useState(getAuthenticatedRole);
   const knownIds = useRef(new Set(reservations.map((reservation) => reservation.id)));
@@ -134,21 +132,6 @@ export function ReservationNotifications() {
           const body = reservationBody(reservation);
           toast({ title: "Reserva no horário agendado", description: body });
           void showBrowserNotification("Reserva no horário agendado", body, "/reservas");
-          if (settings.ti["movement-audio"]) {
-            void enableOperatorAudio()
-              .then(() =>
-                playOperatorAlert(
-                  readOperatorSettings(),
-                  movementSettings.alertRepeat,
-                ),
-              )
-              .catch(() =>
-                playOperatorAlert(
-                  readOperatorSettings(),
-                  movementSettings.alertRepeat,
-                ),
-              );
-          }
           try {
             window.sessionStorage.setItem(`controle-carrinhos-reservation-alert:${key}`, "1");
           } catch {
@@ -161,12 +144,10 @@ export function ReservationNotifications() {
     return () => window.clearInterval(timer);
   }, [
     reservations,
-    settings.ti["movement-audio"],
     settings.ti["reservation-scheduled"],
     settingsLoading,
     settingsError,
     role,
-    movementSettings.alertRepeat,
   ]);
 
   return null;

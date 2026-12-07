@@ -1,4 +1,4 @@
-import { render, waitFor } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReservationNotifications } from "./reservation-notifications";
 
@@ -129,12 +129,7 @@ describe("scheduled reservation notifications", () => {
       expect.stringContaining("Sala 12"),
       "/reservas",
     );
-    await waitFor(() =>
-      expect(mocks.playOperatorAlert).toHaveBeenCalledWith(
-        mocks.readOperatorSettings(),
-        4,
-      ),
-    );
+    expect(mocks.playOperatorAlert).not.toHaveBeenCalled();
     expect(window.sessionStorage.length).toBe(1);
   });
 
