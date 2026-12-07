@@ -356,10 +356,21 @@ const normalizeScheduleSlot = (slot: Partial<CartScheduleSlot> | undefined): Car
 export const buildCartSchedule = (cartName: string): CartScheduleTemplate => {
   const source = defaultCartSchedules[cartName];
   if (!source) {
+    const standardSchedule = defaultCartSchedules["Carrinho A"];
     return {
-      "Manhã": [],
-      "Tarde": [],
-      weekdays: { 5: { "Tarde": makeFridayAfternoonSchedule("custom") } },
+      "Manhã": standardSchedule["Manhã"].map((slot, index) => ({
+        ...slot,
+        id: `custom-manha-${index + 1}-${cartName}`,
+      })),
+      "Tarde": standardSchedule["Tarde"].map((slot, index) => ({
+        ...slot,
+        id: `custom-tarde-${index + 1}-${cartName}`,
+      })),
+      weekdays: {
+        5: {
+          "Tarde": makeFridayAfternoonSchedule(`custom-${cartName}`),
+        },
+      },
     };
   }
   return {
@@ -392,16 +403,25 @@ export const normalizeCartSchedules = (value: unknown): Record<string, CartSched
   Object.entries(entries).forEach(([cartName, scheduleValue]) => {
     if (!scheduleValue || typeof scheduleValue !== "object") return;
     const schedule = scheduleValue as Record<string, unknown>;
-    const morning = filterCartATransitionSlots(cartName, Array.isArray(schedule["Manhã"] ?? schedule.Manha)
+    let morning = filterCartATransitionSlots(cartName, Array.isArray(schedule["Manhã"] ?? schedule.Manha)
       ? ((schedule["Manhã"] ?? schedule.Manha) as Array<Partial<CartScheduleSlot>>) 
           .map((slot) => normalizeScheduleSlot(slot))
           .filter((slot): slot is CartScheduleSlot => slot !== null)
       : []);
-    const afternoon = filterCartATransitionSlots(cartName, Array.isArray(schedule["Tarde"] ?? schedule.Tarde)
+    let afternoon = filterCartATransitionSlots(cartName, Array.isArray(schedule["Tarde"] ?? schedule.Tarde)
       ? ((schedule["Tarde"] ?? schedule.Tarde) as Array<Partial<CartScheduleSlot>>) 
           .map((slot) => normalizeScheduleSlot(slot))
           .filter((slot): slot is CartScheduleSlot => slot !== null)
       : []);
+    if (
+      !defaultCartSchedules[cartName] &&
+      morning.length === 0 &&
+      afternoon.length === 0
+    ) {
+      const standardSchedule = buildCartSchedule(cartName);
+      morning = standardSchedule["Manhã"];
+      afternoon = standardSchedule["Tarde"];
+    }
     const weekdays: NonNullable<CartScheduleTemplate["weekdays"]> = {};
     if (schedule.weekdays && typeof schedule.weekdays === "object") {
       Object.entries(schedule.weekdays as Record<string, unknown>).forEach(([weekdayKey, dayValue]) => {

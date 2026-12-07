@@ -4,6 +4,7 @@ import React from 'react';
 import type { ReactNode } from 'react';
 import {
   CampusDataProvider,
+  buildCartSchedule,
   canCancelReservation,
   cartScheduleWeekdays,
   defaultCartSchedules,
@@ -462,6 +463,16 @@ describe('Campus data core logic', () => {
     expect(persisted.every((movement) =>
       movement.status === "Concluído" && movement.autoCompleted,
     )).toBe(true);
+  });
+
+  it('creates complete default schedules for a newly added cart', () => {
+    const schedule = buildCartSchedule("Carrinho T");
+    expect(schedule["Manhã"].length).toBeGreaterThan(0);
+    expect(schedule["Tarde"].length).toBeGreaterThan(0);
+    expect(schedule["Manhã"][0]).toEqual(expect.objectContaining({
+      start: "07:00",
+      end: "07:45",
+    }));
   });
 
   it('keeps schedules empty until an administrator configures a cart', () => {

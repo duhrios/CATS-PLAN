@@ -9,7 +9,7 @@ import {
 import { openSyncChannel, showBrowserNotification } from "@/lib/browser-notifications";
 import { getAuthenticatedRole, onAuthenticatedSessionChange } from "@/lib/auth-session";
 import { useNotificationSettings } from "@/lib/notification-settings";
-import { playOperatorAlert } from "@/lib/operator-audio";
+import { enableOperatorAudio, playOperatorAlert } from "@/lib/operator-audio";
 import { readOperatorSettings } from "@/lib/operator-settings";
 
 type ReservationChange = {
@@ -135,10 +135,19 @@ export function ReservationNotifications() {
           toast({ title: "Reserva no horário agendado", description: body });
           void showBrowserNotification("Reserva no horário agendado", body, "/reservas");
           if (settings.ti["movement-audio"]) {
-            playOperatorAlert(
-              readOperatorSettings(),
-              movementSettings.alertRepeat,
-            );
+            void enableOperatorAudio()
+              .then(() =>
+                playOperatorAlert(
+                  readOperatorSettings(),
+                  movementSettings.alertRepeat,
+                ),
+              )
+              .catch(() =>
+                playOperatorAlert(
+                  readOperatorSettings(),
+                  movementSettings.alertRepeat,
+                ),
+              );
           }
           try {
             window.sessionStorage.setItem(`controle-carrinhos-reservation-alert:${key}`, "1");
@@ -148,7 +157,7 @@ export function ReservationNotifications() {
         });
     };
     checkScheduledReservations();
-    const timer = window.setInterval(checkScheduledReservations, 15000);
+    const timer = window.setInterval(checkScheduledReservations, 5000);
     return () => window.clearInterval(timer);
   }, [
     reservations,

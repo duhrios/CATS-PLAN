@@ -318,6 +318,26 @@ describe("configuration data maintenance", () => {
     })).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("explains and configures the movement warning minutes", async () => {
+    render(<ConfigurationPage />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("toggle-teacher-spreadsheet")).toBeChecked(),
+    );
+    fireEvent.click(screen.getByRole("button", {
+      name: "Maximizar Movimentação dos carrinhos",
+    }));
+
+    expect(screen.getByText("Avisar antes da movimentação")).toBeInTheDocument();
+    expect(screen.getByText("Quantos minutos antes?")).toBeInTheDocument();
+    expect(screen.getByTestId("input-movement-early-warning-minutes")).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId("toggle-movement-early-warning"));
+    expect(updateMovementSettings).toHaveBeenCalledWith(expect.objectContaining({
+      earlyWarningEnabled: true,
+    }));
+  });
+
   it("does not expose a switch that can hide movement alerts", async () => {
     render(<ConfigurationPage />);
 

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReservationNotifications } from "./reservation-notifications";
 
@@ -42,6 +42,7 @@ vi.mock("@/lib/browser-notifications", () => ({
 }));
 
 vi.mock("@/lib/operator-audio", () => ({
+  enableOperatorAudio: vi.fn(async () => {}),
   playOperatorAlert: mocks.playOperatorAlert,
 }));
 
@@ -100,7 +101,7 @@ describe("scheduled reservation notifications", () => {
     vi.useRealTimers();
   });
 
-  it("shows a scheduled alert and plays the configured tone when settings finish loading", () => {
+  it("shows a scheduled alert and plays the configured tone when settings finish loading", async () => {
     mocks.useNotificationSettings.mockReturnValue({
       settings,
       loading: true,
@@ -128,9 +129,11 @@ describe("scheduled reservation notifications", () => {
       expect.stringContaining("Sala 12"),
       "/reservas",
     );
-    expect(mocks.playOperatorAlert).toHaveBeenCalledWith(
-      mocks.readOperatorSettings(),
-      4,
+    await waitFor(() =>
+      expect(mocks.playOperatorAlert).toHaveBeenCalledWith(
+        mocks.readOperatorSettings(),
+        4,
+      ),
     );
     expect(window.sessionStorage.length).toBe(1);
   });

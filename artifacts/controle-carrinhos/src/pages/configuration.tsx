@@ -690,24 +690,104 @@ export function ConfigurationPage() {
       title="Movimentação dos carrinhos"
       eyebrow="Operação dos carrinhos"
     >
-      <div className="grid max-w-2xl gap-3 p-4 sm:grid-cols-2 sm:p-5">
-        <Field label="Intervalo do alerta (minutos)">
-          <input type="number" min="1" max="60" value={movementSettings.alertIntervalMinutes} onChange={(event) => updateMovementSettings({ ...movementSettings, alertIntervalMinutes: Math.max(1, Number(event.target.value)) })} className={`${inputClass} h-9`} />
-        </Field>
-        <Field label="Repetições do alerta">
-          <input type="number" min="1" max="10" value={movementSettings.alertRepeat} onChange={(event) => updateMovementSettings({ ...movementSettings, alertRepeat: Math.max(1, Number(event.target.value)) })} className={`${inputClass} h-9`} />
-        </Field>
-        <Field label="Aviso de movimentação antecipada (minutos)">
-          <input type="number" min="1" max="120" disabled={!movementSettings.earlyWarningEnabled} value={movementSettings.earlyWarningMinutes} onChange={(event) => updateMovementSettings({ ...movementSettings, earlyWarningMinutes: Math.min(120, Math.max(1, Number(event.target.value))) })} className={`${inputClass} h-9`} />
-        </Field>
-        <label className="flex h-fit items-center gap-2 rounded-lg border border-[hsl(var(--border))] p-2 text-xs font-semibold">
-          <input type="checkbox" checked={movementSettings.autoComplete} onChange={(event) => updateMovementSettings({ ...movementSettings, autoComplete: event.target.checked })} className="h-4 w-4 accent-[hsl(var(--primary))]" />
-          Concluir automaticamente após o intervalo
-        </label>
-        <label className="flex h-fit items-center gap-2 rounded-lg border border-[hsl(var(--border))] p-2 text-xs font-semibold">
-          <input type="checkbox" checked={movementSettings.earlyWarningEnabled} onChange={(event) => updateMovementSettings({ ...movementSettings, earlyWarningEnabled: event.target.checked })} className="h-4 w-4 accent-[hsl(var(--primary))]" />
-          Avisar quando o TI movimentar o carrinho antecipadamente
-        </label>
+      <div className="grid gap-4 p-4 sm:p-5 xl:grid-cols-2">
+        <div className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4">
+          <label className="flex cursor-pointer items-start justify-between gap-3">
+            <span>
+              <span className="block text-sm font-bold text-[hsl(var(--foreground))]">
+                Avisar antes da movimentação
+              </span>
+              <span className="mt-1 block text-xs leading-5 text-[hsl(var(--muted-foreground))]">
+                Quando ativado, o sistema mostra o alarme e toca o aviso antes do horário marcado da aula.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={movementSettings.earlyWarningEnabled}
+              onChange={(event) => updateMovementSettings({
+                ...movementSettings,
+                earlyWarningEnabled: event.target.checked,
+              })}
+              className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]"
+              data-testid="toggle-movement-early-warning"
+            />
+          </label>
+          <Field
+            label="Quantos minutos antes?"
+            hint={movementSettings.earlyWarningEnabled
+              ? "Exemplo: 10 minutos exibe o aviso 10 minutos antes do início."
+              : "Ative a opção acima para configurar o aviso antecipado."}
+          >
+            <input
+              type="number"
+              min="1"
+              max="120"
+              disabled={!movementSettings.earlyWarningEnabled}
+              value={movementSettings.earlyWarningMinutes}
+              onChange={(event) => updateMovementSettings({
+                ...movementSettings,
+                earlyWarningMinutes: Math.min(120, Math.max(1, Number(event.target.value))),
+              })}
+              className={`${inputClass} h-9`}
+              data-testid="input-movement-early-warning-minutes"
+            />
+          </Field>
+        </div>
+
+        <div className="space-y-4 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4">
+          <label className="flex cursor-pointer items-start justify-between gap-3">
+            <span>
+              <span className="block text-sm font-bold text-[hsl(var(--foreground))]">
+                Concluir movimentação automaticamente
+              </span>
+              <span className="mt-1 block text-xs leading-5 text-[hsl(var(--muted-foreground))]">
+                Conclui automaticamente os carrinhos que não forem confirmados após o tempo informado abaixo.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={movementSettings.autoComplete}
+              onChange={(event) => updateMovementSettings({
+                ...movementSettings,
+                autoComplete: event.target.checked,
+              })}
+              className="mt-1 h-4 w-4 accent-[hsl(var(--primary))]"
+            />
+          </label>
+          <Field
+            label="Tempo de espera para conclusão automática"
+            hint="Aplicado em minutos após o início da movimentação ou da aula."
+          >
+            <input
+              type="number"
+              min="1"
+              max="60"
+              disabled={!movementSettings.autoComplete}
+              value={movementSettings.alertIntervalMinutes}
+              onChange={(event) => updateMovementSettings({
+                ...movementSettings,
+                alertIntervalMinutes: Math.max(1, Number(event.target.value)),
+              })}
+              className={`${inputClass} h-9`}
+            />
+          </Field>
+          <Field
+            label="Quantas vezes o alerta deve tocar?"
+            hint="A repetição ocorre em sequência enquanto o carrinho aguarda movimentação."
+          >
+            <input
+              type="number"
+              min="1"
+              max="10"
+              value={movementSettings.alertRepeat}
+              onChange={(event) => updateMovementSettings({
+                ...movementSettings,
+                alertRepeat: Math.max(1, Number(event.target.value)),
+              })}
+              className={`${inputClass} h-9`}
+            />
+          </Field>
+        </div>
       </div>
     </SectionCard>
     <SectionCard

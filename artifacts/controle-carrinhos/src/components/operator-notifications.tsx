@@ -566,10 +566,24 @@ export function OperatorNotifications() {
       return;
     }
     if (alarmStopRef.current) return;
-    alarmStopRef.current = playOperatorAlert(
-      operatorSettings,
-      movementSettings.alertRepeat,
-    );
+    void enableOperatorAudio()
+      .then(() => {
+        if (!alarmStopRef.current) {
+          alarmStopRef.current = playOperatorAlert(
+            operatorSettings,
+            movementSettings.alertRepeat,
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        if (!alarmStopRef.current) {
+          alarmStopRef.current = playOperatorAlert(
+            operatorSettings,
+            movementSettings.alertRepeat,
+          );
+        }
+        console.warn("Não foi possível desbloquear o áudio do alarme.", error);
+      });
   }, [
     alarm?.id,
     isStaff,
