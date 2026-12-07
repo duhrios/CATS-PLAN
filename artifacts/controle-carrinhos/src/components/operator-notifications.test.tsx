@@ -326,15 +326,47 @@ describe("global movement reminder", () => {
     expect(mocks.showBrowserNotification).toHaveBeenCalledTimes(1);
   });
 
-  it("lets staff enable desktop alerts and immediately notifies the current alarm", async () => {
-    const requestPermission = vi.fn().mockResolvedValue("granted");
-    vi.stubGlobal("Notification", { permission: "default", requestPermission });
+  it("retries the native bridge while an alarm is active", async () => {
+    const setIntervalSpy = vi.spyOn(window, "setInterval");
+    const view = render(<OperatorNotifications />);
+
+    try {
+      expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          setIntervalSpy.mock.calls.filter(([, delay]) => delay === 5000),
+        ).toHaveLength(2),
+      );
+      const retry = setIntervalSpy.mock.calls
+        .filter(([, delay]) => delay === 5000)
+        .at(-1)?.[0];
+      expect(typeof retry).toBe("function");
+
+      mocks.probeNativeMovementAlert.mockResolvedValue(true);
+      mocks.showNativeMovementAlert.mockResolvedValue(true);
+      act(() => {
+        if (typeof retry === "function") retry();
+      });
+
+      await waitFor(() =>
+        expect(mocks.showNativeMovementAlert).toHaveBeenCalledOnce(),
+      );
+      await waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+      );
+    } finally {
+      view.unmount();
+      setIntervalSpy.mockRestore();
+    }
+  });
+
+  it("shows the compact movement reminder and immediately notifies the current alarm", async () => {
+    vi.stubGlobal("Notification", { permission: "default", requestPermission: vi.fn().mockResolvedValue("granted") });
     render(<OperatorNotifications />);
 
-    expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Ativar aviso do Windows" }));
-
-    await waitFor(() => expect(requestPermission).toHaveBeenCalledOnce());
+    const alertDialog = await screen.findByRole("alertdialog");
+    expect(alertDialog).toBeInTheDocument();
+    expect(alertDialog).toHaveClass("max-w-[450px]");
     await waitFor(() => expect(mocks.showBrowserNotification).toHaveBeenCalledWith(
       "Alerta de movimentação",
       expect.stringContaining("Carrinho A"),

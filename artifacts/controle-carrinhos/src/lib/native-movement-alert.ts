@@ -7,6 +7,7 @@ export type NativeMovementAlert = {
   room: string;
   teacher: string;
   actor: string;
+  previousRoom?: string;
   isEarlyReminder: boolean;
   queueIndex: number;
   queueCount: number;
@@ -32,7 +33,7 @@ type BridgeMessage = {
 
 const pageSource = "cats-pwa-native-alert";
 const extensionSource = "cats-extension-native-alert";
-const bridgeTimeoutMs = 2200;
+const bridgeTimeoutMs = 9000;
 
 const createRequestId = () =>
   globalThis.crypto?.randomUUID?.() ??

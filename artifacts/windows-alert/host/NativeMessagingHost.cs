@@ -227,6 +227,7 @@ internal static class NativeMessagingHost
         var room = ReadString(fields, "room", 120);
         var teacher = ReadString(fields, "teacher", 120);
         var actor = ReadString(fields, "actor", 120);
+        var previousRoom = ReadString(fields, "previousRoom", 120);
         if (
             String.IsNullOrWhiteSpace(alertId) ||
             String.IsNullOrWhiteSpace(cart) ||
@@ -246,6 +247,7 @@ internal static class NativeMessagingHost
             Room = room,
             Teacher = teacher,
             Actor = String.IsNullOrWhiteSpace(actor) ? "TI" : actor,
+            PreviousRoom = previousRoom,
             IsPreview = isPreview,
             IsEarlyReminder = ReadBoolean(fields, "isEarlyReminder"),
             QueueIndex = Math.Max(1, ReadInteger(fields, "queueIndex", 1)),
@@ -335,6 +337,7 @@ internal sealed class AlertData
     public string Room;
     public string Teacher;
     public string Actor;
+    public string PreviousRoom;
     public bool IsPreview;
     public bool IsEarlyReminder;
     public int QueueIndex;
@@ -442,6 +445,7 @@ internal sealed class AlertForm : Form
     private readonly Label classLabel;
     private readonly Label detailsLabel;
     private readonly Label supportLabel;
+    private readonly Label previousRoomLabel;
     private readonly Label queueLabel;
     private readonly Button previousButton;
     private readonly Button nextButton;
@@ -457,10 +461,10 @@ internal sealed class AlertForm : Form
     {
         alert = data;
         Text = "Alerta de movimentação · Controle de Carrinhos";
-        Width = 576;
-        Height = 400;
-        MinimumSize = new Size(576, 400);
-        MaximumSize = new Size(576, 400);
+        Width = 456;
+        Height = 350;
+        MinimumSize = new Size(456, 350);
+        MaximumSize = new Size(456, 350);
         FormBorderStyle = FormBorderStyle.None;
         SetRoundedCorners(this, 28);
         StartPosition = FormStartPosition.Manual;
@@ -490,9 +494,9 @@ internal sealed class AlertForm : Form
 
         var card = new Panel
         {
-            Left = 28,
+            Left = 20,
             Top = 154,
-            Width = 520,
+            Width = 416,
             Height = 156,
             BackColor = Color.White,
             BorderStyle = BorderStyle.None
@@ -511,7 +515,7 @@ internal sealed class AlertForm : Form
         var eyebrow = CreateLabel(
             "AGENDAMENTO",
             16, 10, 250, 18, 7.5F, FontStyle.Bold,
-            Color.FromArgb(160, 116, 22), ContentAlignment.MiddleLeft);
+            Color.FromArgb(47, 94, 143), ContentAlignment.MiddleLeft);
         card.Controls.Add(eyebrow);
 
         queueLabel = CreateLabel(
@@ -538,7 +542,7 @@ internal sealed class AlertForm : Form
         {
             Left = 146,
             Top = 38,
-            Width = 108,
+            Width = 86,
             Height = 23,
             BackColor = Color.White
         };
@@ -550,10 +554,10 @@ internal sealed class AlertForm : Form
                 new Rectangle(0, 0, cartBadge.Width - 1, cartBadge.Height - 1), 12))
             using (var brush = new LinearGradientBrush(
                 cartBadge.ClientRectangle,
-                Color.FromArgb(255, 243, 166),
-                Color.FromArgb(255, 216, 77),
+                Color.FromArgb(239, 246, 255),
+                Color.FromArgb(191, 219, 254),
                 135F))
-            using (var pen = new Pen(Color.FromArgb(240, 180, 0), 1F))
+            using (var pen = new Pen(Color.FromArgb(147, 197, 253), 1F))
             {
                 eventArgs.Graphics.FillPath(brush, path);
                 eventArgs.Graphics.DrawPath(pen, path);
@@ -561,42 +565,51 @@ internal sealed class AlertForm : Form
         };
         cartLabel = CreateLabel(
             "",
-            0, 0, 108, 23, 7.5F, FontStyle.Bold,
-            Color.FromArgb(104, 73, 0), ContentAlignment.MiddleCenter);
+            0, 0, 86, 23, 7.5F, FontStyle.Bold,
+            Color.FromArgb(29, 78, 216), ContentAlignment.MiddleCenter);
         cartBadge.Controls.Add(cartLabel);
         card.Controls.Add(cartBadge);
 
         classLabel = CreateLabel(
             "",
-            16, 65, 488, 24, 11.5F, FontStyle.Bold,
+            16, 65, 384, 24, 11.5F, FontStyle.Bold,
             Color.FromArgb(30, 41, 59), ContentAlignment.MiddleLeft);
         card.Controls.Add(classLabel);
 
         detailsLabel = CreateLabel(
             "",
-            16, 88, 488, 22, 9.5F, FontStyle.Regular,
+            16, 88, 384, 22, 9.5F, FontStyle.Regular,
             Color.FromArgb(71, 85, 105), ContentAlignment.MiddleLeft);
         card.Controls.Add(detailsLabel);
 
         supportLabel = CreateLabel(
             "",
-            16, 111, 488, 34, 8F, FontStyle.Regular,
+            16, 111, 384, 34, 8F, FontStyle.Regular,
             Color.FromArgb(100, 116, 139), ContentAlignment.TopLeft);
         card.Controls.Add(supportLabel);
 
-        previousButton = CreateButton("‹", 28, 326, 44, false);
+        previousRoomLabel = CreateLabel(
+            "",
+            16, 130, 384, 20, 7.5F, FontStyle.Bold,
+            Color.FromArgb(35, 75, 121), ContentAlignment.MiddleLeft);
+        previousRoomLabel.AutoSize = false;
+        previousRoomLabel.BackColor = Color.FromArgb(243, 248, 255);
+        previousRoomLabel.Padding = new Padding(8, 0, 8, 0);
+        card.Controls.Add(previousRoomLabel);
+
+        previousButton = CreateButton("‹", 20, 326, 44, false);
         previousButton.Click += delegate { RequestAction("previous"); };
         Controls.Add(previousButton);
 
-        nextButton = CreateButton("›", 80, 326, 44, false);
+        nextButton = CreateButton("›", 72, 326, 44, false);
         nextButton.Click += delegate { RequestAction("next"); };
         Controls.Add(nextButton);
 
-        acknowledgeButton = CreateButton("OK", 28, 326, 254, false);
+        acknowledgeButton = CreateButton("OK", 20, 326, 202, false);
         acknowledgeButton.Click += delegate { RequestAction("acknowledge"); };
         Controls.Add(acknowledgeButton);
 
-        moveButton = CreateButton("Movimentar", 290, 326, 258, true);
+        moveButton = CreateButton("Movimentar", 230, 326, 206, true);
         moveButton.Click += delegate { RequestAction("move"); };
         Controls.Add(moveButton);
 
@@ -637,6 +650,10 @@ internal sealed class AlertForm : Form
             ? "A movimentação estará disponível no horário previsto.\r\n" +
                 "Para mover antes, acesse a Área do TI."
             : "Movimentar como " + data.Actor;
+        previousRoomLabel.Text = String.IsNullOrWhiteSpace(data.PreviousRoom)
+            ? ""
+            : "Último uso do carrinho: " + data.PreviousRoom;
+        previousRoomLabel.Visible = !String.IsNullOrWhiteSpace(data.PreviousRoom);
         queueLabel.Text = data.QueueCount > 1
             ? "Movimentação " + data.QueueIndex + " de " + data.QueueCount
             : " ";
@@ -680,21 +697,21 @@ internal sealed class AlertForm : Form
         {
             previousButton.Visible = true;
             nextButton.Visible = true;
-            previousButton.Left = 28;
-            nextButton.Left = 80;
-            acknowledgeButton.Left = 132;
-            acknowledgeButton.Width = 180;
-            moveButton.Left = 320;
-            moveButton.Width = 228;
+            previousButton.Left = 20;
+            nextButton.Left = 72;
+            acknowledgeButton.Left = 124;
+            acknowledgeButton.Width = 150;
+            moveButton.Left = 282;
+            moveButton.Width = 154;
         }
         else
         {
             previousButton.Visible = false;
             nextButton.Visible = false;
-            acknowledgeButton.Left = 28;
-            acknowledgeButton.Width = 254;
-            moveButton.Left = 290;
-            moveButton.Width = 258;
+            acknowledgeButton.Left = 20;
+            acknowledgeButton.Width = 202;
+            moveButton.Left = 230;
+            moveButton.Width = 206;
         }
     }
 

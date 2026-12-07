@@ -233,6 +233,37 @@ export function OperatorNotifications() {
   }, [isStaff, nativeAlertsEnabled]);
 
   useEffect(() => {
+    if (
+      !alarm ||
+      !isStaff ||
+      !nativeAlertsEnabled ||
+      nativeBridgeAvailable !== false
+    ) return;
+
+    let active = true;
+    let probing = false;
+    const retryNativeBridge = () => {
+      if (probing) return;
+      probing = true;
+      void probeNativeMovementAlert()
+        .then((available) => {
+          if (active && available) setNativeBridgeAvailable(true);
+        })
+        .catch((error: unknown) => {
+          console.warn("Não foi possível reconectar o alerta do Windows.", error);
+        })
+        .finally(() => {
+          probing = false;
+        });
+    };
+    const timer = window.setInterval(retryNativeBridge, 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [alarm?.id, isStaff, nativeAlertsEnabled, nativeBridgeAvailable]);
+
+  useEffect(() => {
     if (!alarm || !isStaff) {
       setNativeAlert(null);
       return;
@@ -268,6 +299,7 @@ export function OperatorNotifications() {
       room: alarm.room,
       teacher: alarm.teacher,
       actor,
+      previousRoom: previousCartReservation?.room,
       isEarlyReminder,
       queueIndex: alarmIndex + 1,
       queueCount: alarmQueue.length,
@@ -321,6 +353,7 @@ export function OperatorNotifications() {
       room: alarm.room,
       teacher: alarm.teacher,
       actor,
+      previousRoom: previousCartReservation?.room,
       isEarlyReminder: false,
       queueIndex: alarmIndex + 1,
       queueCount: alarmQueue.length,
@@ -873,7 +906,7 @@ export function OperatorNotifications() {
         aria-modal="true"
         aria-labelledby="operator-alarm-title"
         aria-describedby="operator-alarm-description"
-        className="max-h-[min(90dvh,760px)] w-full max-w-xl overflow-y-auto rounded-[28px] border border-[#d7e4f6] bg-[linear-gradient(135deg,#eaf3ff_0%,#dfeeff_28%,#ffffff_100%)] p-5 text-slate-800 shadow-[0_28px_90px_rgba(4,20,45,0.45)] sm:p-7"
+        className="max-h-[min(90dvh,760px)] w-full max-w-[450px] overflow-y-auto rounded-[28px] border border-[#d7e4f6] bg-[linear-gradient(135deg,#eaf3ff_0%,#dfeeff_28%,#ffffff_100%)] p-5 text-slate-800 shadow-[0_28px_90px_rgba(4,20,45,0.45)]"
       >
         <div className="text-center">
           <p className="font-data text-4xl font-semibold tracking-tight text-[#0f2340]">
@@ -897,32 +930,6 @@ export function OperatorNotifications() {
               ? "Uma movimentação está próxima do horário."
               : "Há um carrinho aguardando para ser levado à sala."}
           </p>
-          {desktopNotificationPermission === "default" &&
-            typeof Notification !== "undefined" && (
-              <div className="mt-2 space-y-1">
-                <button
-                  type="button"
-                  onClick={() => void enableDesktopNotifications()}
-                  className="rounded-full border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-900 transition hover:bg-blue-100"
-                >
-                  Ativar aviso do Windows
-                </button>
-                <p className="text-[11px] text-slate-600">
-                  O Windows mostrará uma notificação; navegadores não permitem
-                  sobrepor outros programas com esta tela.
-                </p>
-              </div>
-            )}
-          {desktopNotificationPermission === "denied" && (
-            <p className="mt-2 text-xs text-blue-800">
-              Avisos do Windows bloqueados. Libere as notificações deste site no navegador.
-            </p>
-          )}
-          {desktopNotificationError && (
-            <p role="alert" className="mt-2 text-xs text-red-700">
-              {desktopNotificationError}
-            </p>
-          )}
         </div>
         {operatorSettings.notificationMode === "classic" && !isEarlyReminder ? (
           <div className="mt-5 space-y-3">

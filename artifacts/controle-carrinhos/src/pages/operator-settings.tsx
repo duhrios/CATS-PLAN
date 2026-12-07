@@ -530,14 +530,14 @@ export function OperatorSettingsPage({
               </p>
             </div>
             <div className="mt-5 rounded-[22px] border border-[#bfd6f6] bg-white p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
-              <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#8a6b1d]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#2f5e8f]">
                 Agendamento
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <p className="text-xl font-black tracking-[-0.04em] text-[#102b4d]">
                   10:20–11:05
                 </p>
-                <span className="rounded-full border border-[#f0b400] bg-[linear-gradient(135deg,#fff3a6_0%,#ffd84d_100%)] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#684900]">
+                <span className="rounded-full border border-[#93c5fd] bg-[linear-gradient(135deg,#eff6ff_0%,#bfdbfe_100%)] px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] text-[#1d4ed8]">
                   Carrinho A
                 </span>
               </div>

@@ -33,6 +33,11 @@ do site, sem instalar nada.
 5. Feche e reabra o navegador. A extensão pode ser usada no domínio de produção
    configurado no `manifest.json`.
 
+Ao atualizar esta distribuição, substitua os arquivos da pasta da extensão e
+clique em **Recarregar** no cartão dela em `chrome://extensions` ou
+`edge://extensions`. O host nativo não precisa ser reinstalado se o ID da
+extensão permanecer o mesmo.
+
 Ao disparar um alerta, a janela nativa é usada apenas depois que o host confirma
 que a exibiu. Se a extensão/host estiver ausente, bloqueado ou desconectado, o
 site exibe o alerta web habitual. As ações **OK**, **Movimentar** e navegação da

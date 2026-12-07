@@ -132,7 +132,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       alertTabs.delete(pending.alertId);
     }
     sendResponse({ available: false });
-  }, 2500);
+  }, 8000);
   pendingRequests.set(message.requestId, {
     sendResponse,
     timeout,
