@@ -72,9 +72,30 @@ export function ScheduleManagementPage() {
   const [syncError, setSyncError] = useState("");
   const [syncSource, setSyncSource] = useState<Record<string, boolean>>({});
   const [syncTarget, setSyncTarget] = useState<Record<string, boolean>>({});
+  const schedule = cartSchedules[selectedCart] ?? buildCartSchedule(selectedCart);
+  const currentSlots = getCartScheduleForWeekday(schedule, weekday, period);
+  const hasWeekdayOverride = hasCartScheduleWeekdayOverride(schedule, weekday, period);
+  const getDraftForPeriod = (
+    nextPeriod: "Manhã" | "Tarde",
+  ) => {
+    if (nextPeriod === "Manhã") {
+      const firstSlot = getCartScheduleForWeekday(schedule, weekday, "Manhã")[0];
+      return {
+        start: firstSlot?.start ?? "07:00",
+        end: firstSlot?.end ?? "07:45",
+        label: "",
+      };
+    }
+    const firstSlot = getCartScheduleForWeekday(schedule, weekday, "Tarde")[0];
+    return {
+      start: firstSlot?.start ?? "12:45",
+      end: firstSlot?.end ?? "13:30",
+      label: "",
+    };
+  };
   const resetEditor = () => {
     setEditingId(null);
-    setDraft({ start: "07:00", end: "07:45", label: "" });
+    setDraft(getDraftForPeriod(period));
   };
 
   useEffect(() => {
@@ -93,10 +114,6 @@ export function ScheduleManagementPage() {
     setSyncSource(nextSource);
     setSyncTarget(nextTarget);
   }, [cartNames, selectedCart]);
-
-  const schedule = cartSchedules[selectedCart] ?? buildCartSchedule(selectedCart);
-  const currentSlots = getCartScheduleForWeekday(schedule, weekday, period);
-  const hasWeekdayOverride = hasCartScheduleWeekdayOverride(schedule, weekday, period);
 
   const updateWeekdaySlots = (nextSlots: CartScheduleTemplate["Manhã"]) => {
     const weekdaySchedules = { ...schedule.weekdays };
@@ -127,7 +144,7 @@ export function ScheduleManagementPage() {
       : [...currentSlots, { id: `slot-${Date.now()}`, start, end, label: draft.label.trim() || undefined }];
     updateWeekdaySlots(nextSlots);
     setScheduleError("");
-    setDraft({ start: "07:00", end: "07:45", label: "" });
+    setDraft(getDraftForPeriod(period));
     setEditingId(null);
   };
 
@@ -209,7 +226,7 @@ export function ScheduleManagementPage() {
               <p className="mb-3 text-[11px] font-bold uppercase tracking-[.14em] text-[hsl(var(--muted-foreground))]">Período</p>
               <div className="flex gap-2">
                 {(["Manhã", "Tarde"] as const).map((value) => (
-                  <button key={value} type="button" onClick={() => { setPeriod(value); resetEditor(); }} className={period === value ? "flex-1 rounded-lg bg-[hsl(var(--primary))] px-3 py-2 text-xs font-semibold text-[hsl(var(--primary-foreground))]" : "flex-1 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-3 py-2 text-xs font-semibold text-[hsl(var(--muted-foreground))]"}>
+                  <button key={value} type="button" onClick={() => { setPeriod(value); setEditingId(null); setDraft(getDraftForPeriod(value)); }} className={period === value ? "flex-1 rounded-lg bg-[hsl(var(--primary))] px-3 py-2 text-xs font-semibold text-[hsl(var(--primary-foreground))]" : "flex-1 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-3 py-2 text-xs font-semibold text-[hsl(var(--muted-foreground))]"}>
                     {value}
                   </button>
                 ))}

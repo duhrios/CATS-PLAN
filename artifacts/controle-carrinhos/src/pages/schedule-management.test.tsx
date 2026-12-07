@@ -27,6 +27,18 @@ describe("cart schedule transition settings", () => {
     });
   });
 
+  it("uses the first standardized slot for each selected period", () => {
+    render(<ScheduleManagementPage />);
+
+    expect(screen.getByLabelText("Início")).toHaveValue("07:00");
+    expect(screen.getByLabelText("Fim")).toHaveValue("07:45");
+
+    fireEvent.click(screen.getByRole("button", { name: "Tarde" }));
+
+    expect(screen.getByLabelText("Início")).toHaveValue("12:45");
+    expect(screen.getByLabelText("Fim")).toHaveValue("13:30");
+  });
+
   it.each(["11:50", "12:00"])(
     "blocks adding Carrinho A's %s transition slot when disabled",
     (start) => {
