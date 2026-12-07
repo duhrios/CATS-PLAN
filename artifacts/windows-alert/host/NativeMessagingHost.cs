@@ -597,19 +597,19 @@ internal sealed class AlertForm : Form
         previousRoomLabel.Padding = new Padding(8, 0, 8, 0);
         card.Controls.Add(previousRoomLabel);
 
-        previousButton = CreateButton("‹", 20, 326, 44, false);
+        previousButton = CreateButton("‹", 20, 306, 44, false);
         previousButton.Click += delegate { RequestAction("previous"); };
         Controls.Add(previousButton);
 
-        nextButton = CreateButton("›", 72, 326, 44, false);
+        nextButton = CreateButton("›", 72, 306, 44, false);
         nextButton.Click += delegate { RequestAction("next"); };
         Controls.Add(nextButton);
 
-        acknowledgeButton = CreateButton("OK", 20, 326, 202, false);
+        acknowledgeButton = CreateButton("OK", 20, 306, 202, false);
         acknowledgeButton.Click += delegate { RequestAction("acknowledge"); };
         Controls.Add(acknowledgeButton);
 
-        moveButton = CreateButton("Movimentar", 230, 326, 206, true);
+        moveButton = CreateButton("Movimentar", 230, 306, 206, true);
         moveButton.Click += delegate { RequestAction("move"); };
         Controls.Add(moveButton);
 

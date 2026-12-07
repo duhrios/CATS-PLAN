@@ -13,7 +13,11 @@ const isAllowedSender = (sender) => {
     return false;
   }
   try {
-    return allowedOrigins.has(new URL(sender.url).origin);
+    const url = new URL(sender.url);
+    return (
+      allowedOrigins.has(url.origin) ||
+      (url.protocol === "https:" && url.hostname.endsWith(".vercel.app"))
+    );
   } catch {
     return false;
   }
