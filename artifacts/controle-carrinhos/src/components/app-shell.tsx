@@ -463,7 +463,7 @@ export function AppShell({
           {children}
         </main>
         <footer className="border-t border-[hsl(var(--border))] px-5 py-4 text-center text-xs text-[hsl(var(--muted-foreground))] sm:px-8 lg:px-10">
-          <span className="font-semibold text-[hsl(var(--foreground))]">by: Eduardo Rios</span>
+          <span className="font-normal text-[hsl(var(--muted-foreground))]">by: Eduardo Rios</span>
           <span className="mx-2 text-[hsl(var(--border))]">·</span>
           <a className="hover:text-[hsl(var(--primary))] hover:underline" href="mailto:eduardo123rios@gmail.com">
             eduardo123rios@gmail.com
