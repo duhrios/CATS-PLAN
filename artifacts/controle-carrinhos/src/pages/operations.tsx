@@ -543,6 +543,7 @@ export function OverviewPage() {
 export function ReservationModal({
   reservation,
   initialDate: initialDateValue,
+  initialKind,
   mode = "admin",
   onClose,
   onSave,
@@ -552,6 +553,7 @@ export function ReservationModal({
 }: {
   reservation?: Reservation;
   initialDate?: string;
+  initialKind?: ReservationKind;
   mode?: "admin" | "user" | "operator";
   onClose: () => void;
   onSave: (value: Omit<Reservation, "id" | "status">) => boolean | string | Promise<boolean | string>;
@@ -595,7 +597,7 @@ export function ReservationModal({
     teacher: reservation?.teacher ?? (mode === "admin" ? "" : teacher.name),
     segment: initialSegment,
     subject: reservation?.subject ?? teacher.subject,
-    kind: reservation?.kind ?? ("Aula" as ReservationKind),
+    kind: reservation?.kind ?? initialKind ?? ("Aula" as ReservationKind),
     className: initialClassName,
     room: initialRoom,
     period: initialPeriod,
@@ -806,7 +808,7 @@ export function ReservationModal({
 
   return (
     <Modal
-      title={reservation ? "Editar reserva" : "Nova reserva"}
+      title={reservation ? "Editar reserva" : mode === "user" && isReserve ? "Chromebooks de reserva" : mode === "user" ? "Reserva rápida" : "Nova reserva"}
       onClose={onClose}
     >
       <form
@@ -942,17 +944,19 @@ export function ReservationModal({
               {teacherAccountsError}
             </p>
           )}
-          <Field label="Tipo de solicitação">
-            <select
-              value={form.kind}
-              onChange={(event) => update("kind", event.target.value)}
-              className={inputClass}
-              data-testid="select-reservation-kind"
-            >
-              <option value="Aula">Reserva para aula</option>
-              <option value="Reserva">Chromebooks de reserva</option>
-            </select>
-          </Field>
+          {mode !== "user" && (
+            <Field label="Tipo de solicitação">
+              <select
+                value={form.kind}
+                onChange={(event) => update("kind", event.target.value)}
+                className={inputClass}
+                data-testid="select-reservation-kind"
+              >
+                <option value="Aula">Reserva para aula</option>
+                <option value="Reserva">Chromebooks de reserva</option>
+              </select>
+            </Field>
+          )}
           {!isReserve && (
             <Field label="Seguimento">
               <select
@@ -1341,6 +1345,7 @@ export function ReservationsPage({
   const [modal, setModal] = useState<{
     open: boolean;
     reservation?: Reservation;
+    initialKind?: ReservationKind;
   }>({ open: false });
   useEffect(() => {
     const params = new URLSearchParams(
@@ -1352,10 +1357,17 @@ export function ReservationsPage({
         setCalendarDate(requestedDate);
         setDateFilter("Calendário");
       }
-      setModal({ open: true, reservation: undefined });
+      setModal({
+        open: true,
+        reservation: undefined,
+        initialKind: mode === "user" && params.get("chromebooks") === "1"
+          ? "Reserva"
+          : "Aula",
+      });
       if (location.startsWith("/usuario/reservas")) {
         const nextUrl = new URL(window.location.href);
         nextUrl.searchParams.delete("nova");
+        nextUrl.searchParams.delete("chromebooks");
         window.history.replaceState({}, "", nextUrl);
       }
     }
@@ -1500,7 +1512,7 @@ export function ReservationsPage({
               onClick={() => setModal({ open: true, reservation: undefined })}
               data-testid="button-new-reservation"
             >
-              <Plus size={16} /> Nova reserva
+              <Plus size={16} /> {mode === "user" ? "Reserva rápida" : "Nova reserva"}
             </Button>
         }
       />
@@ -1887,6 +1899,7 @@ export function ReservationsPage({
         <ReservationModal
           mode={mode}
           reservation={modal.reservation}
+          initialKind={modal.initialKind}
           initialDate={calendarDate ?? undefined}
           teacher={teacher}
           reserveAvailable={reserveAvailable}

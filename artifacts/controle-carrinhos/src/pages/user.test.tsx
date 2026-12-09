@@ -71,6 +71,13 @@ describe("teacher dashboard cart availability", () => {
   it("shows free and occupied cart times instead of Chromebook unit counts", () => {
     render(<UserOverviewPage />);
 
+    expect(screen.getByTestId("link-user-today-reservation")).toHaveTextContent("Reserva de hoje");
+    expect(screen.getByTestId("link-user-spreadsheet")).toHaveAttribute("href", "/visao-planilha");
+    expect(screen.getByTestId("link-user-new-reservation")).toHaveTextContent("Reserva rápida");
+    expect(screen.getByTestId("link-user-reserve-chromebooks")).toHaveAttribute(
+      "href",
+      "/usuario/reservas?nova=1&chromebooks=1",
+    );
     expect(screen.getByText("Carrinhos e horários disponíveis")).toBeInTheDocument();
     expect(
       screen.getByRole("button", {

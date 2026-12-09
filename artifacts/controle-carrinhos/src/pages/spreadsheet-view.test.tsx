@@ -267,6 +267,36 @@ describe("teacher spreadsheet view", () => {
       .toBeInTheDocument();
   });
 
+  it("renders same-day booking blocks in gray for teachers", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-23T09:00:00.000Z"));
+    getSession.mockReturnValue({ role: "user", name: "Ana Souza" });
+    loadTeacherReservations.mockResolvedValue([]);
+    getCampusData.mockReturnValue({
+      reservations: [],
+      movements: [],
+      carts: [{ name: "Carrinho A", unavailable: false }],
+      cartSchedules: {
+        "Carrinho A": {
+          Manhã: [{ id: "morning-slot", start: "07:00", end: "07:45" }],
+          Tarde: [],
+        },
+      },
+      movementSettings: { allowCartATransitionScheduling: false },
+      campusSettings: { sameDayBookingEnabled: false },
+      replaceReservations: vi.fn(),
+    });
+
+    render(<SpreadsheetViewPage readOnly />);
+
+    const todaySlot = await screen.findByTestId(
+      "teacher-book-slot-2026-11-23-Carrinho A-Manhã-07:00-07:45",
+    );
+    expect(todaySlot).toHaveTextContent("Bloqueado hoje");
+    expect(todaySlot).toBeDisabled();
+    expect(todaySlot.className).toContain("disabled:text-slate-400");
+  });
+
   it("keeps the spreadsheet position when the booking form receives focus and input", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-25T12:00:00.000Z"));

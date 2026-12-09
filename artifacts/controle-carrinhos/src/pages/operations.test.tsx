@@ -62,6 +62,9 @@ describe("reservation calendar visibility", () => {
       requestMovementAgain: vi.fn(),
       deleteReservation: vi.fn(),
       carts: [],
+      wifiRooms: [],
+      wifiPoints: [],
+      cartSchedules: {},
       movementSettings: { allowCartATransitionScheduling: false },
       campusSettings: { reservationsEnabled: true, reservationLimit: 10 },
     });
@@ -133,6 +136,20 @@ describe("reservation calendar visibility", () => {
 
     expect(screen.queryByTestId("form-reservation")).not.toBeInTheDocument();
     expect(screen.queryByTestId("button-new-reservation")).not.toBeInTheDocument();
+  });
+
+  it("opens a dedicated Chromebook request from the teacher reservations URL", async () => {
+    window.history.replaceState({}, "", "/usuario/reservas?nova=1&chromebooks=1");
+
+    render(
+      <Router>
+        <ReservationsPage mode="user" />
+      </Router>,
+    );
+
+    expect(await screen.findByTestId("input-reservation-quantity")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Chromebooks de reserva" })).toBeInTheDocument();
+    expect(screen.queryByTestId("select-reservation-kind")).not.toBeInTheDocument();
   });
 
   it("shows a completed reservation status when no movement record exists", () => {
@@ -512,6 +529,7 @@ describe("reservation modal teacher selection", () => {
 
     expect(screen.getByTestId("input-reservation-teacher")).toHaveValue("Ana Souza");
     expect(screen.queryByTestId("select-reservation-teacher")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("select-reservation-kind")).not.toBeInTheDocument();
     expect(loadTeacherAccounts).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByTestId("input-reservation-date"), {
@@ -527,6 +545,31 @@ describe("reservation modal teacher selection", () => {
       className: "7º ano A",
     })));
     expect(onSave.mock.calls[0]?.[0]).not.toHaveProperty("teacherAccountId");
+  });
+
+  it("starts a separate teacher Chromebook request without the request-type selector", async () => {
+    render(
+      <ReservationModal
+        mode="user"
+        initialKind="Reserva"
+        onClose={vi.fn()}
+        onSave={onSave}
+        teacher={{ name: "Ana Souza", segment: "Fundamental 2", subject: "Ciências" }}
+        reserveAvailable={10}
+        teacherReserved={0}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Chromebooks de reserva" })).toBeInTheDocument();
+    expect(screen.getByTestId("input-reservation-quantity")).toBeInTheDocument();
+    expect(screen.queryByTestId("select-reservation-kind")).not.toBeInTheDocument();
+    fireEvent.submit(screen.getByTestId("form-reservation"));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "Reserva",
+      className: "Chromebooks de reserva",
+      cart: "Reservas",
+    })));
   });
 
   it("rejects a teacher reservation dated before today", async () => {

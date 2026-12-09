@@ -1910,7 +1910,7 @@ function QuickAccess({
                                           setTeacherBookingError("");
                                           setTeacherBookingMessage("");
                                         }}
-                                        className={`w-full rounded px-1 py-0.5 text-left disabled:cursor-not-allowed disabled:text-red-500 ${
+                                        className={`w-full rounded px-1 py-0.5 text-left disabled:cursor-not-allowed disabled:text-slate-400 ${
                                           teacherBookingSlots.some((item) => item.key === targetKey)
                                             ? "bg-[#d9ead3] font-semibold text-[#244421] outline outline-1 outline-[#54804c]"
                                             : "text-slate-400 hover:bg-[#e8eff7] hover:text-[#345779]"
