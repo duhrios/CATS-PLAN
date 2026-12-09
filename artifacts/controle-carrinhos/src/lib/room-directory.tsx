@@ -16,7 +16,7 @@ export type Room = {
   id: string;
   number: string;
   floor: string;
-  segment: Segment;
+  segment: string;
   morningClasses: string[];
   afternoonClasses: string[];
 };
@@ -29,7 +29,7 @@ export type ClassRoomEntry = {
   floor: string;
 };
 
-export const segmentAbbreviation = (segment: Segment) => {
+export const segmentAbbreviation = (segment: string) => {
   const abbreviations: Record<Segment, string> = {
     "Educação Infantil": "EI",
     "Fundamental 1": "F1",
@@ -37,7 +37,7 @@ export const segmentAbbreviation = (segment: Segment) => {
     "Ensino Médio": "EM",
     Contraturno: "CT",
   };
-  return abbreviations[segment];
+  return abbreviations[segment as Segment] ?? segment.slice(0, 2).toLocaleUpperCase("pt-BR");
 };
 
 type RoomDirectoryValue = {
@@ -85,14 +85,14 @@ const normalizeRoomRecord = (room: Room): Room => {
   return normalized;
 };
 
-const segmentForClass = (className: string, fallback: Segment): Segment => {
+const segmentForClass = (className: string, fallback: string): Segment => {
   const normalized = className.trim().toLocaleUpperCase("pt-BR");
   if (normalized === "CONTRATURNO") return "Contraturno";
   if (/^(PR[EÉ]|MAT\.?)(\s|$)/.test(normalized)) return "Educação Infantil";
   if (/^(INT[-\s]|[1-3]\s*[º°]?\s*EM\b)/.test(normalized)) return "Ensino Médio";
   const grade = normalized.match(/^([1-9])\s*[º°]/);
   if (grade) return Number(grade[1]) <= 5 ? "Fundamental 1" : "Fundamental 2";
-  return fallback;
+  return fallback as Segment;
 };
 
 function readRooms() {

@@ -53,4 +53,22 @@ describe("room directory access", () => {
     expect(screen.getByRole("button", { name: "Editar sala 14" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Excluir sala 14" })).toBeInTheDocument();
   });
+
+  it("offers add and delete controls for floor and segment catalogs", () => {
+    render(<RoomsPage />);
+
+    fireEvent.click(screen.getByTestId("button-new-room"));
+
+    expect(screen.getByTestId("select-room-floor")).toBeInTheDocument();
+    expect(screen.getByTestId("button-add-floor")).toBeInTheDocument();
+    expect(screen.getByTestId("button-delete-floor")).toBeInTheDocument();
+    expect(screen.getByTestId("select-room-segment")).toBeInTheDocument();
+    expect(screen.getByTestId("button-add-segment")).toBeInTheDocument();
+    expect(screen.getByTestId("button-delete-segment")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("button-add-floor"));
+    expect(screen.getByTestId("input-new-floor")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("button-add-segment"));
+    expect(screen.getByTestId("input-new-segment")).toBeInTheDocument();
+  });
 });

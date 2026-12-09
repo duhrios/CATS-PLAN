@@ -1,5 +1,4 @@
 import type { Room } from "@/lib/room-directory";
-import { segments, type Segment } from "@/lib/campus-data";
 
 const isRoom = (value: unknown): value is Room => {
   if (!value || typeof value !== "object") return false;
@@ -8,7 +7,7 @@ const isRoom = (value: unknown): value is Room => {
     typeof room.number === "string" &&
     typeof room.floor === "string" &&
     typeof room.segment === "string" &&
-    segments.includes(room.segment as Segment) &&
+    room.segment.trim().length > 0 &&
     Array.isArray(room.morningClasses) &&
     room.morningClasses.every((name) => typeof name === "string") &&
     Array.isArray(room.afternoonClasses) &&

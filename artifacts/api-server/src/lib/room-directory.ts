@@ -33,7 +33,8 @@ const isCampusRoom = (value: unknown): value is CampusRoom => {
     typeof room.number === "string" &&
     typeof room.floor === "string" &&
     typeof room.segment === "string" &&
-    ["Educação Infantil", "Fundamental 1", "Fundamental 2", "Ensino Médio", "Contraturno"].includes(room.segment) &&
+    room.segment.trim().length > 0 &&
+    room.segment.length <= 80 &&
     Array.isArray(room.morningClasses) &&
     room.morningClasses.every((name) => typeof name === "string") &&
     Array.isArray(room.afternoonClasses) &&

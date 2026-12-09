@@ -12,7 +12,6 @@ import {
 } from "../lib/room-directory";
 
 const router: IRouter = Router();
-const segments = ["Educação Infantil", "Fundamental 1", "Fundamental 2", "Ensino Médio", "Contraturno"];
 
 const validateRooms = (value: unknown): CampusRoom[] | null => {
   if (!Array.isArray(value) || value.length > 200) return null;
@@ -26,7 +25,7 @@ const validateRooms = (value: unknown): CampusRoom[] | null => {
       typeof room.id !== "string" || !room.id || room.id.length > 120 ||
       typeof room.number !== "string" || !room.number.trim() || room.number.length > 40 ||
       typeof room.floor !== "string" || !room.floor.trim() || room.floor.length > 80 ||
-      typeof room.segment !== "string" || !segments.includes(room.segment) ||
+      typeof room.segment !== "string" || !room.segment.trim() || room.segment.length > 80 ||
       !Array.isArray(room.morningClasses) || !room.morningClasses.every((name) => typeof name === "string" && name.trim().length > 0 && name.length <= 120) ||
       !Array.isArray(room.afternoonClasses) || !room.afternoonClasses.every((name) => typeof name === "string" && name.trim().length > 0 && name.length <= 120)
     ) return null;
