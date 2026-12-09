@@ -474,7 +474,8 @@ describe("reservation modal teacher selection", () => {
     );
 
     const teacherSelect = await screen.findByTestId("select-reservation-teacher");
-    expect(screen.getByRole("option", { name: /Ana Souza/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Ana Souza" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /ana\.souza@/ })).not.toBeInTheDocument();
     fireEvent.change(teacherSelect, { target: { value: "21" } });
     expect(screen.getByTestId("input-reservation-subject")).toHaveValue("Ciências");
     expect(screen.getByTestId("input-reservation-class")).toHaveValue("7º ano A");
