@@ -7,11 +7,15 @@ const {
   updateCampusSettings,
   updateMovementSettings,
   verifySuperAdminCredentials,
+  loadTeacherReserveRequestsVisible,
+  saveTeacherReserveRequestsVisible,
 } = vi.hoisted(() => ({
   resetData: vi.fn(),
   updateCampusSettings: vi.fn(),
   updateMovementSettings: vi.fn(),
   verifySuperAdminCredentials: vi.fn(),
+  loadTeacherReserveRequestsVisible: vi.fn(),
+  saveTeacherReserveRequestsVisible: vi.fn(),
 }));
 
 vi.mock("@/lib/campus-data", async (importOriginal) => ({
@@ -62,6 +66,8 @@ vi.mock("@/lib/auth-session", () => ({
 vi.mock("@/lib/teacher-spreadsheet", () => ({
   loadTeacherSpreadsheetEnabled: vi.fn().mockResolvedValue(true),
   saveTeacherSpreadsheetEnabled: vi.fn().mockResolvedValue(true),
+  loadTeacherReserveRequestsVisible,
+  saveTeacherReserveRequestsVisible,
 }));
 
 vi.mock("@/lib/reservations-api", () => ({
@@ -77,6 +83,8 @@ describe("configuration data maintenance", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(window, "confirm").mockReturnValue(true);
+    loadTeacherReserveRequestsVisible.mockResolvedValue(true);
+    saveTeacherReserveRequestsVisible.mockImplementation(async (visible: boolean) => visible);
   });
 
   const openProfilesAction = () => {
@@ -110,6 +118,19 @@ describe("configuration data maintenance", () => {
     expect(screen.queryByText(
       "Permitir agendar o Carrinho A nos horários de transição (11:50 e 12:00)",
     )).not.toBeInTheDocument();
+  });
+
+  it("allows ADM to hide Chromebook reservation requests from teachers", async () => {
+    render(<ConfigurationPage />);
+
+    const visibilityToggle = await screen.findByTestId("toggle-teacher-reserve-requests");
+    expect(visibilityToggle).toBeChecked();
+    fireEvent.click(visibilityToggle);
+
+    await waitFor(() => {
+      expect(saveTeacherReserveRequestsVisible).toHaveBeenCalledWith(false);
+      expect(visibilityToggle).not.toBeChecked();
+    });
   });
 
   it("does not run maintenance when superadministrator verification fails", async () => {

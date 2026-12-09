@@ -6,6 +6,7 @@ import {
   DoorOpen,
   GripVertical,
   LayoutDashboard,
+  Laptop,
   LogOut,
   Menu,
   Network,
@@ -37,6 +38,7 @@ const adminNavItems = [
   { href: "/wifi", label: "Pontos Wi-Fi", icon: Network },
   { href: "/historico", label: "Histórico", icon: Activity },
   { href: "/visao-planilha", label: "Planilha", icon: Table2 },
+  { href: "/chromebooks-reserva", label: "Chromebook Reserva", icon: Laptop },
   { href: "/suporte", label: "Suporte", icon: LifeBuoy },
 ];
 const adminConfigurationNavItems = [
@@ -46,6 +48,7 @@ const adminConfigurationNavItems = [
 
 const userNavItems = [
   { href: "/usuario", label: "Visão do dia", icon: LayoutDashboard },
+  { href: "/chromebooks-reserva", label: "Chromebook Reserva", icon: Laptop },
   { href: "/usuario/reservas", label: "Minhas reservas", icon: CalendarDays },
   { href: "/usuario/perfil", label: "Meu perfil", icon: UserRound },
   { href: "/suporte", label: "Suporte", icon: LifeBuoy },
@@ -61,6 +64,7 @@ const operatorNavItems = [
   { href: "/salas", label: "Salas", icon: DoorOpen },
   { href: "/wifi", label: "Pontos Wi-Fi", icon: Network },
   { href: "/visao-planilha", label: "Planilha", icon: Table2 },
+  { href: "/chromebooks-reserva", label: "Chromebook Reserva", icon: Laptop },
   { href: "/operador/configuracao", label: "Configuração", icon: Settings },
   { href: "/suporte", label: "Suporte", icon: LifeBuoy },
 ];

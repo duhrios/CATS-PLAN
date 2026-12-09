@@ -53,6 +53,7 @@ function Router() {
   const [storedRole, setStoredRole] = useState(getAuthenticatedRole);
   const [sessionChecking, setSessionChecking] = useState(true);
   const userMode = pathname === "/usuario" || pathname.startsWith("/usuario/");
+  const chromebookReserveRoute = pathname === "/chromebooks-reserva";
   const mustChangePassword =
     getAuthenticatedSession()?.mustChangePassword === true;
   const operatorMode = isOperatorModeForLocation(location, storedRole);
@@ -142,11 +143,13 @@ function Router() {
     storedRole === "user" &&
     !userOnlyRoute &&
     !teacherSpreadsheetRoute &&
+    !chromebookReserveRoute &&
     !supportRoute
       ? "user"
       : storedRole === "operator" &&
           adminOnlyRoute &&
-          pathname !== "/visao-planilha"
+          pathname !== "/visao-planilha" &&
+          !chromebookReserveRoute
         ? "operator"
         : storedRole === "admin" && userOnlyRoute
           ? "access"
@@ -184,7 +187,7 @@ function Router() {
             operatorMode
               ? "operator"
               : userMode ||
-                  ((teacherSpreadsheetRoute || supportRoute) &&
+                  ((teacherSpreadsheetRoute || chromebookReserveRoute || supportRoute) &&
                     storedRole === "user")
                 ? "user"
                 : "admin"
@@ -222,6 +225,12 @@ function Router() {
             </Route>
             <Route path="/visao-planilha">
               <SpreadsheetViewPage readOnly={storedRole === "user"} />
+            </Route>
+            <Route path="/chromebooks-reserva">
+              <SpreadsheetViewPage
+                readOnly={storedRole === "user"}
+                initialMode="reserve"
+              />
             </Route>
             <Route path="/configuracao" component={ConfigurationPage} />
             <Route

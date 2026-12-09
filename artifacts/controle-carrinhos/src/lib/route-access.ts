@@ -15,6 +15,7 @@ export const isOperatorModeForLocation = (
       [
         "/salas",
         "/visao-planilha",
+        "/chromebooks-reserva",
         "/reservas",
         "/carrinhos",
         "/wifi",

@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  loadTeacherReserveRequestsVisible,
   loadTeacherSpreadsheetEnabled,
   loadTeacherSpreadsheetReservations,
+  saveTeacherReserveRequestsVisible,
   saveTeacherSpreadsheetEnabled,
 } from "./teacher-spreadsheet";
 
@@ -35,6 +37,31 @@ describe("teacher spreadsheet API", () => {
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
     });
+  });
+
+  it("loads and saves the shared teacher Chromebook request visibility setting", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ enabled: false }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ enabled: true }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(loadTeacherReserveRequestsVisible()).resolves.toBe(false);
+    await expect(saveTeacherReserveRequestsVisible(true)).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/teacher-spreadsheet/reserve-requests/settings",
+      { cache: "no-store", credentials: "same-origin", headers: {} },
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/teacher-spreadsheet/reserve-requests/settings",
+      {
+        method: "PUT",
+        body: JSON.stringify({ enabled: true }),
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+      },
+    );
   });
 
   it("loads only the teacher-safe quick-view fields for the requested week", async () => {
@@ -82,5 +109,18 @@ describe("teacher spreadsheet API", () => {
 
     await expect(loadTeacherSpreadsheetReservations("2026-10-05", "2026-10-09"))
       .rejects.toThrow("A visualização da planilha está desativada pelo administrador.");
+  });
+
+  it("loads reserve requests from the shared teacher reservation feed", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify([]), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      loadTeacherSpreadsheetReservations("2026-10-05", "2026-10-09", "reserve"),
+    ).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/teacher-spreadsheet/reservations?from=2026-10-05&to=2026-10-09&scope=reserve",
+      { cache: "no-store", credentials: "same-origin", headers: {} },
+    );
   });
 });

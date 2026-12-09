@@ -11,6 +11,7 @@ describe("operator route context", () => {
   it("keeps TI context on support and room-view routes", () => {
     expect(isOperatorModeForLocation("/suporte", "operator")).toBe(true);
     expect(isOperatorModeForLocation("/salas", "operator")).toBe(true);
+    expect(isOperatorModeForLocation("/chromebooks-reserva", "operator")).toBe(true);
     expect(isOperatorModeForLocation("/suporte", "admin")).toBe(false);
   });
 

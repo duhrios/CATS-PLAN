@@ -63,6 +63,8 @@ describe("app shell role navigation", () => {
     expect(screen.getByRole("link", { name: /Usuários/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Histórico/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Área do TI/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Chromebook Reserva" }))
+      .toHaveAttribute("href", "/chromebooks-reserva");
     expect(screen.getByText("Thiago")).toBeInTheDocument();
     expect(screen.getByText("ADM · Área do TI")).toHaveClass(
       "text-[11px]",
@@ -93,6 +95,8 @@ describe("app shell role navigation", () => {
     expect(screen.getByRole("link", { name: "Visão do dia" })).toHaveAttribute("href", "/operador");
     expect(screen.getByRole("link", { name: "Reservas" })).toHaveAttribute("href", "/reservas");
     expect(screen.getByRole("link", { name: "Pontos Wi-Fi" })).toHaveAttribute("href", "/wifi");
+    expect(screen.getByRole("link", { name: "Chromebook Reserva" }))
+      .toHaveAttribute("href", "/chromebooks-reserva");
     expect(screen.queryByRole("link", { name: /Usuários/ })).not.toBeInTheDocument();
     expect(screen.queryByTestId("button-switch-role")).not.toBeInTheDocument();
   });
@@ -116,6 +120,8 @@ describe("app shell role navigation", () => {
 
     expect(screen.getByRole("link", { name: "Suporte" })).toHaveAttribute("href", "/suporte");
     expect(screen.getByRole("link", { name: "Meu perfil" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Chromebook Reserva" }))
+      .toHaveAttribute("href", "/chromebooks-reserva");
     expect(screen.getByText("by: Eduardo Rios")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "eduardo123rios@gmail.com" }))
       .toHaveAttribute("href", "mailto:eduardo123rios@gmail.com");

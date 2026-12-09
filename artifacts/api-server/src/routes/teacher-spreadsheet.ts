@@ -6,7 +6,9 @@ import { getAuthSession, requireAdmin, requireSameOrigin, requireSession } from 
 
 const router: IRouter = Router();
 export const teacherSpreadsheetSettingKey = "teacher-spreadsheet-enabled-v1";
+export const teacherReserveRequestsVisibleSettingKey = "teacher-reserve-requests-visible-v1";
 const enabledByDefault = true;
+const teacherReserveRequestsVisibleByDefault = true;
 
 const getTeacherSpreadsheetEnabled = async () => {
   const [setting] = await db.select({ value: campusSettingsTable.value })
@@ -17,6 +19,17 @@ const getTeacherSpreadsheetEnabled = async () => {
   if (setting.value === "true") return true;
   if (setting.value === "false") return false;
   throw new Error("A configuração de acesso docente à visão rápida está inválida.");
+};
+
+export const getTeacherReserveRequestsVisible = async () => {
+  const [setting] = await db.select({ value: campusSettingsTable.value })
+    .from(campusSettingsTable)
+    .where(eq(campusSettingsTable.key, teacherReserveRequestsVisibleSettingKey))
+    .limit(1);
+  if (!setting) return teacherReserveRequestsVisibleByDefault;
+  if (setting.value === "true") return true;
+  if (setting.value === "false") return false;
+  throw new Error("A configuração de visibilidade das solicitações de Chromebook está inválida.");
 };
 
 const isDateKey = (value: unknown): value is string => {
@@ -47,6 +60,28 @@ router.put(
   },
 );
 
+router.get("/teacher-spreadsheet/reserve-requests/settings", requireSession, async (_req, res) => {
+  return res.json({ enabled: await getTeacherReserveRequestsVisible() });
+});
+
+router.put(
+  "/teacher-spreadsheet/reserve-requests/settings",
+  requireSameOrigin,
+  requireAdmin,
+  async (req, res) => {
+    if (typeof req.body?.enabled !== "boolean") {
+      return res.status(400).json({ error: "Informe se os professores poderão ver as solicitações de Chromebook." });
+    }
+    await db.insert(campusSettingsTable)
+      .values({ key: teacherReserveRequestsVisibleSettingKey, value: String(req.body.enabled) })
+      .onConflictDoUpdate({
+        target: campusSettingsTable.key,
+        set: { value: String(req.body.enabled), updatedAt: new Date() },
+      });
+    return res.json({ enabled: req.body.enabled });
+  },
+);
+
 router.get("/teacher-spreadsheet/reservations", requireSession, async (req, res) => {
   const session = getAuthSession(req);
   if (session?.role !== "user" || !session.accountId) {
@@ -63,7 +98,14 @@ router.get("/teacher-spreadsheet/reservations", requireSession, async (req, res)
   if (!teacher) {
     return res.status(403).json({ error: "A conta de professor não está ativa." });
   }
-  if (!(await getTeacherSpreadsheetEnabled())) {
+  const scope = req.query.scope;
+  if (scope !== undefined && scope !== "reserve") {
+    return res.status(400).json({ error: "O tipo de consulta da planilha é inválido." });
+  }
+  const reserveOnly = scope === "reserve";
+  const showReserveRequests = await getTeacherReserveRequestsVisible();
+  if (reserveOnly && !showReserveRequests) return res.json([]);
+  if (!reserveOnly && !(await getTeacherSpreadsheetEnabled())) {
     return res.status(403).json({ error: "A visualização da planilha está desativada pelo administrador." });
   }
   const from = req.query.from;
@@ -78,6 +120,11 @@ router.get("/teacher-spreadsheet/reservations", requireSession, async (req, res)
     return res.status(400).json({ error: "A consulta pode abranger no máximo sete dias." });
   }
 
+  const conditions = [
+    gte(reservationsTable.scheduledDate, from),
+    lte(reservationsTable.scheduledDate, to),
+  ];
+  if (reserveOnly) conditions.push(eq(reservationsTable.kind, "Reserva"));
   const rows = await db.select({
     id: reservationsTable.id,
     teacherName: reservationsTable.teacherName,
@@ -91,11 +138,12 @@ router.get("/teacher-spreadsheet/reservations", requireSession, async (req, res)
   })
     .from(reservationsTable)
     .innerJoin(cartsTable, eq(cartsTable.id, reservationsTable.cartId))
-    .where(and(
-      gte(reservationsTable.scheduledDate, from),
-      lte(reservationsTable.scheduledDate, to),
-    ));
-  return res.json(rows);
+    .where(and(...conditions));
+  return res.json(showReserveRequests
+    ? rows
+    : rows.map((row) => row.kind === "Reserva"
+      ? { ...row, teacherName: "", className: "Chromebooks reservados" }
+      : row));
 });
 
 export default router;

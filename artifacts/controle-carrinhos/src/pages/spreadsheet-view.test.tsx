@@ -12,6 +12,7 @@ const {
   loadTeacherProfile,
   getRoomDirectory,
   loadTeacherAccountSuggestions,
+  loadTeacherReserveRequestsVisible,
   getSession,
   saveSharedReservation,
   deleteSharedReservation,
@@ -27,6 +28,7 @@ const {
     roomOptions: [] as string[],
   })),
   loadTeacherAccountSuggestions: vi.fn(),
+  loadTeacherReserveRequestsVisible: vi.fn(),
   getSession: vi.fn(() => ({ role: "admin", name: "Administrador" })),
   saveSharedReservation: vi.fn(),
   deleteSharedReservation: vi.fn(),
@@ -45,6 +47,7 @@ vi.mock("@/lib/room-directory", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/teacher-spreadsheet", () => ({
+  loadTeacherReserveRequestsVisible,
   loadTeacherSpreadsheetReservations: loadTeacherReservations,
 }));
 
@@ -118,6 +121,7 @@ describe("teacher spreadsheet view", () => {
       kind: "Aula",
       quantity: 1,
     }]);
+    loadTeacherReserveRequestsVisible.mockResolvedValue(true);
   });
 
   it("shows only the quick spreadsheet in non-editable mode for teachers", async () => {
@@ -292,7 +296,7 @@ describe("teacher spreadsheet view", () => {
     const todaySlot = await screen.findByTestId(
       "teacher-book-slot-2026-11-23-Carrinho A-Manhã-07:00-07:45",
     );
-    expect(todaySlot).toHaveTextContent("Bloqueado hoje");
+    expect(todaySlot).toHaveTextContent("Bloqueado");
     expect(todaySlot).toBeDisabled();
     expect(todaySlot.className).toContain("disabled:text-slate-400");
   });
@@ -808,6 +812,108 @@ describe("teacher spreadsheet view", () => {
 
     fireEvent.click(screen.getByTestId("reserve-unit-B49"));
     expect(screen.getByTestId("reserve-unit-B49")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("shows the Chromebook availability count and hides request names when disabled by ADM", async () => {
+    getSession.mockReturnValue({ role: "user", name: "Ana Souza" });
+    loadTeacherReserveRequestsVisible.mockResolvedValue(false);
+    loadTeacherReservations.mockResolvedValue([{
+      id: 501,
+      teacher: "Solicitante confidencial",
+      segment: "Fundamental 2",
+      subject: "",
+      className: "Chromebooks de reserva",
+      room: "Reserva",
+      period: "Manhã",
+      date: formatDateKey(getMondayOfWeek(new Date())),
+      start: "08:00",
+      end: "08:45",
+      cart: "Reservas",
+      status: "Aguardando",
+      kind: "Reserva",
+      quantity: 1,
+    }]);
+    getCampusData.mockReturnValue({
+      reservations: [],
+      movements: [],
+      carts: [{
+        name: "Carrinho B",
+        unavailable: false,
+        unavailableUnits: [],
+        reservedUnits: ["B49", "B50"],
+        reserveAssignments: {
+          B50: { teacher: "Responsável confidencial", date: "2026-12-07", start: "09:45", personType: "Professor" },
+        },
+      }],
+      cartSchedules: {},
+      movementSettings: { allowCartATransitionScheduling: false },
+      replaceReservations: vi.fn(),
+    });
+
+    render(<SpreadsheetViewPage readOnly initialMode="reserve" />);
+
+    expect(await screen.findByTestId("teacher-reserve-availability"))
+      .toHaveTextContent("1 Chromebook disponível");
+    expect(screen.getByTestId("teacher-reserve-requests-hidden")).toBeVisible();
+    expect(screen.queryByText("Responsável confidencial")).not.toBeInTheDocument();
+    expect(screen.queryByText("Solicitante confidencial")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("reserve-unit-B49")).not.toBeInTheDocument();
+    expect(loadTeacherReservations).not.toHaveBeenCalled();
+  });
+
+  it("shows shared Chromebook requests and responsible people when ADM enables visibility", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T12:00:00.000Z"));
+    getSession.mockReturnValue({ role: "user", name: "Ana Souza" });
+    loadTeacherReserveRequestsVisible.mockResolvedValue(true);
+    const monday = formatDateKey(getMondayOfWeek(new Date()));
+    loadTeacherReservations.mockResolvedValue([{
+      id: 502,
+      teacher: "Professora solicitante",
+      segment: "Fundamental 2",
+      subject: "",
+      className: "Chromebooks de reserva",
+      room: "Reserva",
+      period: "Manhã",
+      date: monday,
+      start: "08:00",
+      end: "08:45",
+      cart: "Reservas",
+      status: "Aguardando",
+      kind: "Reserva",
+      quantity: 1,
+    }]);
+    getCampusData.mockReturnValue({
+      reservations: [],
+      movements: [],
+      carts: [{
+        name: "Carrinho B",
+        unavailable: false,
+        unavailableUnits: [],
+        reservedUnits: ["B49", "B50"],
+        reserveAssignments: {
+          B50: { teacher: "Responsável visível", date: monday, start: "09:45", personType: "Professor" },
+        },
+      }],
+      cartSchedules: {},
+      movementSettings: { allowCartATransitionScheduling: false },
+      replaceReservations: vi.fn(),
+    });
+
+    render(<SpreadsheetViewPage readOnly initialMode="reserve" />);
+
+    await waitFor(() =>
+      expect(screen.getAllByText("Responsável visível").length).toBeGreaterThan(0),
+    );
+    expect(screen.getByTestId("reserve-assignment-B50")).toBeInTheDocument();
+    expect(await screen.findByText("Professora solicitante")).toBeInTheDocument();
+    expect(loadTeacherReservations).toHaveBeenCalledWith(
+      monday,
+      formatDateKey(new Date("2026-12-11T12:00:00")),
+      "reserve",
+    );
+    expect(screen.getByTestId("teacher-reserve-availability"))
+      .toHaveTextContent("1 Chromebook disponível");
   });
 
   it("counts manually assigned reserve Chromebooks as a teacher request", () => {

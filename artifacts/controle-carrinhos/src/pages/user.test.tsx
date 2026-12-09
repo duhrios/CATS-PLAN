@@ -73,6 +73,10 @@ describe("teacher dashboard cart availability", () => {
 
     expect(screen.getByTestId("link-user-today-reservation")).toHaveTextContent("Reserva de hoje");
     expect(screen.getByTestId("link-user-spreadsheet")).toHaveAttribute("href", "/visao-planilha");
+    expect(screen.getByTestId("link-user-chromebook-reserve")).toHaveAttribute(
+      "href",
+      "/chromebooks-reserva",
+    );
     expect(screen.getByTestId("link-user-new-reservation")).toHaveTextContent("Reserva rápida");
     expect(screen.getByTestId("link-user-reserve-chromebooks")).toHaveAttribute(
       "href",

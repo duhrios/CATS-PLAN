@@ -52,11 +52,25 @@ export async function saveTeacherSpreadsheetEnabled(enabled: boolean): Promise<b
   }));
 }
 
+export async function loadTeacherReserveRequestsVisible(): Promise<boolean> {
+  return parseSetting(await request("/api/teacher-spreadsheet/reserve-requests/settings", {
+    cache: "no-store",
+  }));
+}
+
+export async function saveTeacherReserveRequestsVisible(enabled: boolean): Promise<boolean> {
+  return parseSetting(await request("/api/teacher-spreadsheet/reserve-requests/settings", {
+    method: "PUT",
+    body: JSON.stringify({ enabled }),
+  }));
+}
+
 export async function loadTeacherSpreadsheetReservations(
   from: string,
   to: string,
+  scope?: "reserve",
 ): Promise<Reservation[]> {
-  const query = new URLSearchParams({ from, to });
+  const query = new URLSearchParams({ from, to, ...(scope ? { scope } : {}) });
   const response = await request(`/api/teacher-spreadsheet/reservations?${query}`, {
     cache: "no-store",
   });

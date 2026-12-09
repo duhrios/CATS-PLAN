@@ -67,7 +67,10 @@ import {
 import { nextBookableWeekday } from "@/lib/cart-availability";
 import { isReservationCompleted } from "@/lib/movement-schedule";
 import { loadTeacherProfile } from "@/lib/teacher-profile";
-import { loadTeacherSpreadsheetReservations } from "@/lib/teacher-spreadsheet";
+import {
+  loadTeacherReserveRequestsVisible,
+  loadTeacherSpreadsheetReservations,
+} from "@/lib/teacher-spreadsheet";
 
 type SpreadsheetMode = "quick" | "complete" | "reserve";
 type PeriodFilter = "Todos" | "Manhã" | "Tarde";
@@ -1919,7 +1922,7 @@ function QuickAccess({
                                         {pastDateBlocked
                                           ? "Data passada"
                                           : sameDayBlocked
-                                            ? "Bloqueado hoje"
+                                            ? "Bloqueado"
                                           : teacherBookingSlots.some((item) => item.key === targetKey)
                                             ? "Selecionado"
                                             : "Livre · selecionar"}
@@ -2396,6 +2399,8 @@ function ReserveAccess({
   onRememberResponsiblePerson,
   periodFilter,
   canEdit,
+  teacherView,
+  showTeacherReserveRequests,
   onUpdateReservation,
 }: {
   dates: Date[];
@@ -2415,6 +2420,8 @@ function ReserveAccess({
   ) => void;
   periodFilter: PeriodFilter;
   canEdit: boolean;
+  teacherView: boolean;
+  showTeacherReserveRequests: boolean;
   onUpdateReservation: (
     reservation: Omit<Reservation, "id" | "status">,
     id: number,
@@ -2828,10 +2835,16 @@ function ReserveAccess({
             {reserveUnits.length} disponíveis / {reserveStockCount} em reserva
           </span>
         </div>
-        <p className="mb-3 text-[11px] text-slate-600">
-          Clique para selecionar uma unidade; segure Ctrl (ou Cmd no Mac) para selecionar várias, ou arraste sobre as unidades. Volte pelo caminho do arraste para desmarcar as unidades percorridas.
-        </p>
-        {reserveUnits.length > 0 ? (
+        {!teacherView && (
+          <p className="mb-3 text-[11px] text-slate-600">
+            Clique para selecionar uma unidade; segure Ctrl (ou Cmd no Mac) para selecionar várias, ou arraste sobre as unidades. Volte pelo caminho do arraste para desmarcar as unidades percorridas.
+          </p>
+        )}
+        {teacherView && reserveUnits.length > 0 ? (
+          <p className="text-sm font-semibold text-[#31465f]" data-testid="teacher-reserve-availability">
+            {reserveUnits.length} Chromebook{reserveUnits.length === 1 ? "" : "s"} {reserveUnits.length === 1 ? "disponível" : "disponíveis"} para solicitação.
+          </p>
+        ) : reserveUnits.length > 0 ? (
           <div
             className="flex flex-wrap gap-2"
             aria-label="Unidades de Chromebook de reserva"
@@ -2842,6 +2855,7 @@ function ReserveAccess({
               <button
                 key={unit}
                 type="button"
+                disabled={!canEdit}
                 aria-pressed={selectedUnits.includes(unit)}
                 aria-label={`Selecionar Chromebook ${unit}`}
                 data-testid={`reserve-unit-${unit}`}
@@ -2883,6 +2897,7 @@ function ReserveAccess({
                   ]);
                 }}
                 onClick={(event) => {
+                  if (!canEdit) return;
                   if (mouseSelectionStartedRef.current) {
                     mouseSelectionStartedRef.current = false;
                     if (dragMovedRef.current) {
@@ -2998,6 +3013,8 @@ function ReserveAccess({
         )}
       </div>
 
+      {showTeacherReserveRequests ? (
+      <>
       {sortedAssignments.length > 0 && (
         <div className="space-y-3">
           <div className="border-b border-[#c4d0df] bg-[#eef3f8] px-4 py-3">
@@ -3373,11 +3390,23 @@ function ReserveAccess({
       <p className="text-xs text-[hsl(var(--muted-foreground))]">
         As solicitações dos professores entram automaticamente pela agenda compartilhada. A alocação das unidades considera os horários para não atribuir o mesmo Chromebook a duas reservas simultâneas.
       </p>
+      </>
+      ) : teacherView ? (
+        <p className="rounded-xl border border-dashed border-[hsl(var(--border))] p-4 text-sm text-[hsl(var(--muted-foreground))]" data-testid="teacher-reserve-requests-hidden">
+          As solicitações e os responsáveis estão ocultos pelo administrador.
+        </p>
+      ) : null}
     </section>
   );
 }
 
-export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }) {
+export function SpreadsheetViewPage({
+  readOnly = false,
+  initialMode,
+}: {
+  readOnly?: boolean;
+  initialMode?: SpreadsheetMode;
+}) {
   const {
     reservations,
     movements,
@@ -3396,6 +3425,7 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
     !readOnly && session?.role === "admin";
   const currentTeacherName =
     readOnly && session?.role === "user" ? session.name : "";
+  const isTeacherView = readOnly && session?.role === "user";
   const [teacherProfile, setTeacherProfile] = useState<TeacherProfile | null>(null);
   const [teacherProfileError, setTeacherProfileError] = useState("");
   const [teacherAccessAccounts, setTeacherAccessAccounts] = useState<TeacherAccessAccount[]>([]);
@@ -3408,11 +3438,14 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
     roomCatalogLoading = false,
     roomsSyncError = "",
   } = useRoomDirectory();
-  const [mode, setMode] = useState<SpreadsheetMode>(() => readSpreadsheetMode(readOnly));
+  const [mode, setMode] = useState<SpreadsheetMode>(() => initialMode ?? readSpreadsheetMode(readOnly));
   const [teacherReservations, setTeacherReservations] = useState<Reservation[]>([]);
   const [teacherReservationsLoading, setTeacherReservationsLoading] = useState(readOnly);
   const [teacherReservationsLoaded, setTeacherReservationsLoaded] = useState(false);
   const [teacherReservationsError, setTeacherReservationsError] = useState("");
+  const [teacherReserveRequestsVisible, setTeacherReserveRequestsVisible] = useState(false);
+  const [teacherReserveRequestsLoading, setTeacherReserveRequestsLoading] = useState(isTeacherView);
+  const [teacherReserveRequestsError, setTeacherReserveRequestsError] = useState("");
   const [selectedCompleteCart, setSelectedCompleteCart] = useState(() => {
     try {
       return window.localStorage.getItem(completeCartStorageKey) ?? "Carrinho A";
@@ -3442,7 +3475,7 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
   const weekStart = getMondayOfWeek(selectedDate);
   const weekDates = getWeekDates(weekStart);
   const workWeekDates = weekDates;
-  const isTeacherView = readOnly && session?.role === "user";
+  const isTeacherReserveView = isTeacherView && mode === "reserve";
   const todayDate = todayISO();
   const currentWeekStart = formatDateKey(
     getMondayOfWeek(new Date(`${todayDate}T12:00:00`)),
@@ -3453,11 +3486,19 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
     : workWeekDates;
   const teacherFrom = formatDateKey(workWeekDates[0]);
   const teacherTo = formatDateKey(workWeekDates.at(-1)!);
+  const teacherReserveVisibilityPending =
+    isTeacherReserveView && teacherReserveRequestsLoading;
+  const canLoadTeacherReservations = !isTeacherReserveView ||
+    (!teacherReserveRequestsLoading && teacherReserveRequestsVisible);
   const teacherSegments: Segment[] = teacherProfile
     ? [...new Set([teacherProfile.segment, ...(teacherProfile.additionalSegments ?? [])])]
     : [];
   const teacherProfileClassName = teacherProfile?.className ?? "";
   const visibleReservations = readOnly ? teacherReservations : reservations;
+  const showTeacherReserveRequests = !isTeacherView ||
+    (teacherReserveRequestsVisible &&
+      !teacherReserveRequestsLoading &&
+      !teacherReserveRequestsError);
   useEffect(() => {
     if (!canDirectBook) {
       setTeacherAccessAccounts([]);
@@ -3489,10 +3530,60 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
     workWeekDates.map(formatDateKey),
   );
   useEffect(() => {
+    if (!isTeacherView) {
+      setTeacherReserveRequestsVisible(true);
+      setTeacherReserveRequestsLoading(false);
+      setTeacherReserveRequestsError("");
+      return;
+    }
+    let active = true;
+    const refreshTeacherReserveRequestsSetting = () => {
+      void loadTeacherReserveRequestsVisible()
+        .then((visible) => {
+          if (!active) return;
+          setTeacherReserveRequestsVisible(visible);
+          setTeacherReserveRequestsError("");
+        })
+        .catch((error: unknown) => {
+          if (!active) return;
+          setTeacherReserveRequestsVisible(false);
+          setTeacherReserveRequestsError(
+            error instanceof Error
+              ? error.message
+              : "Não foi possível verificar a visibilidade das solicitações.",
+          );
+        })
+        .finally(() => {
+          if (active) setTeacherReserveRequestsLoading(false);
+        });
+    };
+    refreshTeacherReserveRequestsSetting();
+    const interval = window.setInterval(refreshTeacherReserveRequestsSetting, 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+    };
+  }, [isTeacherView]);
+  useEffect(() => {
     if (!readOnly) return;
+    if (
+      isTeacherReserveView &&
+      !teacherReserveRequestsLoading &&
+      !teacherReserveRequestsVisible
+    ) {
+      setTeacherReservations([]);
+      setTeacherReservationsLoaded(true);
+      setTeacherReservationsLoading(false);
+      setTeacherReservationsError("");
+      return;
+    }
+    if (!canLoadTeacherReservations) return;
     let active = true;
     const refreshTeacherReservations = () => {
-      void loadTeacherSpreadsheetReservations(teacherFrom, teacherTo)
+      const request = isTeacherReserveView
+        ? loadTeacherSpreadsheetReservations(teacherFrom, teacherTo, "reserve")
+        : loadTeacherSpreadsheetReservations(teacherFrom, teacherTo);
+      void request
         .then((items) => {
           if (!active) return;
           setTeacherReservations((current) =>
@@ -3506,7 +3597,9 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
           setTeacherReservationsError(
             error instanceof Error
               ? error.message
-              : "Não foi possível carregar a planilha de visualização.",
+              : isTeacherReserveView
+                ? "Não foi possível carregar as solicitações de Chromebook."
+                : "Não foi possível carregar a planilha de visualização.",
           );
         })
         .finally(() => {
@@ -3519,7 +3612,14 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
       active = false;
       window.clearInterval(interval);
     };
-  }, [readOnly, teacherFrom, teacherTo]);
+  }, [
+    canLoadTeacherReservations,
+    isTeacherReserveView,
+    readOnly,
+    teacherFrom,
+    teacherReserveVisibilityPending,
+    teacherTo,
+  ]);
   useEffect(() => {
     if (!readOnly || session?.role !== "user") return;
     let active = true;
@@ -3714,10 +3814,14 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
     <div className="animate-rise w-full min-w-0 max-w-full space-y-6">
       <PageHeader
         eyebrow={readOnly ? "Área do professor" : "Área do TI e Administração"}
-        title="Planilha"
-        description={readOnly
-          ? "Consulte a disponibilidade e reserve um ou mais horários para você."
-          : "Consulte, organize e mova os agendamentos em formato de planilha semanal."}
+        title={mode === "reserve" ? "Chromebook Reserva" : "Planilha"}
+        description={mode === "reserve"
+          ? readOnly
+            ? "Consulte a quantidade disponível e, quando autorizado, as solicitações de Chromebook."
+            : "Consulte a disponibilidade, os responsáveis e as solicitações de Chromebook."
+          : readOnly
+            ? "Consulte a disponibilidade e reserve um ou mais horários para você."
+            : "Consulte, organize e mova os agendamentos em formato de planilha semanal."}
       />
 
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4">
@@ -3854,7 +3958,7 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
 
       {readOnly && teacherReservationsLoading && !teacherReservationsLoaded ? (
         <p role="status" className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 text-sm text-[hsl(var(--muted-foreground))]">
-          Carregando a visão rápida da planilha...
+          {mode === "reserve" ? "Carregando os dados de Chromebook reserva..." : "Carregando a visão rápida da planilha..."}
         </p>
       ) : readOnly && teacherReservationsError && !teacherReservationsLoaded ? (
         <p role="alert" className="rounded-xl border border-[hsl(var(--destructive)/.3)] bg-[hsl(var(--destructive)/.08)] p-4 text-sm text-[hsl(var(--destructive))]">
@@ -3870,6 +3974,11 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
       {readOnly && teacherProfileError && (
         <p role="alert" className="rounded-xl border border-[hsl(var(--destructive)/.3)] bg-[hsl(var(--destructive)/.08)] p-4 text-sm text-[hsl(var(--destructive))]">
           Não foi possível carregar seu perfil; por segurança, a reserva de horários está indisponível. {teacherProfileError}
+        </p>
+      )}
+      {isTeacherReserveView && teacherReserveRequestsError && (
+        <p role="alert" className="rounded-xl border border-[hsl(var(--destructive)/.3)] bg-[hsl(var(--destructive)/.08)] p-4 text-sm text-[hsl(var(--destructive))]">
+          Não foi possível verificar a permissão para mostrar solicitações; os detalhes foram ocultados. {teacherReserveRequestsError}
         </p>
       )}
       {mode === "quick" ? (
@@ -3926,6 +4035,8 @@ export function SpreadsheetViewPage({ readOnly = false }: { readOnly?: boolean }
           onRememberResponsiblePerson={rememberReserveResponsiblePerson}
           periodFilter={periodFilter}
           canEdit={canDirectBook}
+          teacherView={isTeacherView}
+          showTeacherReserveRequests={showTeacherReserveRequests}
           onUpdateReservation={updateReservationFromSheet}
         />
       )}

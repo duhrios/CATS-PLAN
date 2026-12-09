@@ -13,6 +13,7 @@ import {
   activityRecord,
   buildOperationalActivityEvents,
 } from "../lib/activity-history";
+import { getTeacherReserveRequestsVisible } from "./teacher-spreadsheet";
 import {
   operationalCartsFromState,
   synchronizeOperationalCartRows,
@@ -355,10 +356,11 @@ export const nextOperationalStateTimestamp = (
 export const operationalStateForRole = (
   state: Record<string, unknown>,
   role: AuthRole,
+  showTeacherReserveRequests = true,
 ) => {
   const visibleState = publicOperationalState(state);
   if (role !== "user") return visibleState;
-  return Object.fromEntries(
+  const teacherState = Object.fromEntries(
     Object.entries(visibleState).filter(([key]) => [
       "controle-carrinhos-carts",
       "controle-carrinhos-cart-schedules",
@@ -366,6 +368,25 @@ export const operationalStateForRole = (
       "controle-carrinhos-campus-settings",
     ].includes(key)),
   );
+  if (showTeacherReserveRequests) return teacherState;
+  const cartsKey = "controle-carrinhos-carts";
+  const carts = teacherState[cartsKey];
+  if (!Array.isArray(carts)) return teacherState;
+  return {
+    ...teacherState,
+    [cartsKey]: carts.map((cart) => {
+      if (!isRecord(cart) || !isRecord(cart.reserveAssignments)) return cart;
+      return {
+        ...cart,
+        reserveAssignments: Object.fromEntries(
+          Object.keys(cart.reserveAssignments).map((unit) => [
+            unit,
+            { teacher: "", date: "", start: "", personType: "Professor" },
+          ]),
+        ),
+      };
+    }),
+  };
 };
 
 const readState = async () => {
@@ -392,7 +413,13 @@ router.get("/operational-state", requireSession, async (req, res) => {
   const result = await readState();
   const session = getAuthSession(req);
   if (!result.state) return res.json(result);
-  const state = operationalStateForRole(result.state, session?.role ?? "user");
+  const showTeacherReserveRequests = session?.role !== "user" ||
+    await getTeacherReserveRequestsVisible();
+  const state = operationalStateForRole(
+    result.state,
+    session?.role ?? "user",
+    showTeacherReserveRequests,
+  );
   return res.json({ ...result, state });
 });
 

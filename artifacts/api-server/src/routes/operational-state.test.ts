@@ -211,6 +211,36 @@ describe("operational state validation", () => {
     expect(operationalStateForRole(state, "admin")).toEqual(state);
   });
 
+  it("preserves Chromebook availability while hiding assigned names when teacher visibility is disabled", () => {
+    const state = {
+      "controle-carrinhos-carts": [{
+        name: "Carrinho B",
+        reservedUnits: ["B49", "B50"],
+        reserveAssignments: {
+          B50: {
+            teacher: "Responsável confidencial",
+            date: "2026-12-07",
+            start: "09:45",
+            personType: "Professor",
+          },
+        },
+      }],
+      "controle-carrinhos-cart-schedules": {},
+      "controle-carrinhos-campus-settings": {},
+    };
+
+    const teacherState = operationalStateForRole(state, "user", false);
+    const teacherCart = (teacherState["controle-carrinhos-carts"] as Array<{
+      reserveAssignments: Record<string, { teacher: string }>;
+      reservedUnits: string[];
+    }>)[0];
+
+    expect(teacherCart.reservedUnits).toEqual(["B49", "B50"]);
+    expect(Object.keys(teacherCart.reserveAssignments)).toEqual(["B50"]);
+    expect(teacherCart.reserveAssignments.B50?.teacher).toBe("");
+    expect(operationalStateForRole(state, "operator", false)).toEqual(state);
+  });
+
   it("limits TI state changes to movements and mobile antenna assignments", () => {
     const previousState = {
       "controle-carrinhos-carts": [{ id: "cart-a", name: "Carrinho A" }],

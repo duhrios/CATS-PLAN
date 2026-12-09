@@ -18,7 +18,9 @@ import {
 import { loadSharedReservations, replaceSharedReservations } from "@/lib/reservations-api";
 import { getAuthenticatedSession, verifySuperAdminCredentials } from "@/lib/auth-session";
 import {
+  loadTeacherReserveRequestsVisible,
   loadTeacherSpreadsheetEnabled,
+  saveTeacherReserveRequestsVisible,
   saveTeacherSpreadsheetEnabled,
 } from "@/lib/teacher-spreadsheet";
 import * as XLSX from "xlsx";
@@ -388,6 +390,10 @@ export function ConfigurationPage() {
   const [teacherSpreadsheetLoading, setTeacherSpreadsheetLoading] = useState(true);
   const [teacherSpreadsheetSaving, setTeacherSpreadsheetSaving] = useState(false);
   const [teacherSpreadsheetError, setTeacherSpreadsheetError] = useState("");
+  const [teacherReserveRequestsVisible, setTeacherReserveRequestsVisible] = useState(true);
+  const [teacherReserveRequestsLoading, setTeacherReserveRequestsLoading] = useState(true);
+  const [teacherReserveRequestsSaving, setTeacherReserveRequestsSaving] = useState(false);
+  const [teacherReserveRequestsError, setTeacherReserveRequestsError] = useState("");
   const [pendingAction, setPendingAction] = useState<typeof actions[number] | null>(null);
   const [superAdminUsername, setSuperAdminUsername] = useState(() =>
     getAuthenticatedSession()?.isSuperAdmin ? getAuthenticatedSession()?.name ?? "" : "",
@@ -415,6 +421,28 @@ export function ConfigurationPage() {
       active = false;
     };
   }, []);
+  useEffect(() => {
+    let active = true;
+    void loadTeacherReserveRequestsVisible()
+      .then((visible) => {
+        if (active) setTeacherReserveRequestsVisible(visible);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setTeacherReserveRequestsError(
+            error instanceof Error
+              ? error.message
+              : "Não foi possível carregar a opção de visibilidade das solicitações.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setTeacherReserveRequestsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const toggleTeacherSpreadsheet = async () => {
     if (teacherSpreadsheetSaving || teacherSpreadsheetLoading) return;
     const next = !teacherSpreadsheetEnabled;
@@ -428,6 +456,25 @@ export function ConfigurationPage() {
       );
     } finally {
       setTeacherSpreadsheetSaving(false);
+    }
+  };
+  const toggleTeacherReserveRequests = async () => {
+    if (teacherReserveRequestsSaving || teacherReserveRequestsLoading) return;
+    const next = !teacherReserveRequestsVisible;
+    setTeacherReserveRequestsSaving(true);
+    setTeacherReserveRequestsError("");
+    try {
+      setTeacherReserveRequestsVisible(
+        await saveTeacherReserveRequestsVisible(next),
+      );
+    } catch (error) {
+      setTeacherReserveRequestsError(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível salvar a visibilidade das solicitações.",
+      );
+    } finally {
+      setTeacherReserveRequestsSaving(false);
     }
   };
   const run = (action: typeof actions[number]) => {
@@ -831,6 +878,32 @@ export function ConfigurationPage() {
         {teacherSpreadsheetLoading && <p role="status" className="text-xs text-[hsl(var(--muted-foreground))]">Carregando configuração...</p>}
         {teacherSpreadsheetSaving && <p role="status" className="text-xs text-[hsl(var(--muted-foreground))]">Salvando configuração...</p>}
         {teacherSpreadsheetError && <p role="alert" className="rounded-lg bg-[hsl(var(--destructive)/.1)] p-3 text-xs font-semibold text-[hsl(var(--destructive))]">{teacherSpreadsheetError}</p>}
+      </div>
+    </SectionCard>
+    <SectionCard
+      title="Solicitações de Chromebook para professores"
+      eyebrow="Permissões de visualização"
+    >
+      <div className="space-y-3 p-4 sm:p-5">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-[hsl(var(--border))] p-4 text-sm">
+          <input
+            type="checkbox"
+            checked={teacherReserveRequestsVisible}
+            disabled={teacherReserveRequestsLoading || teacherReserveRequestsSaving}
+            onChange={() => void toggleTeacherReserveRequests()}
+            className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]"
+            data-testid="toggle-teacher-reserve-requests"
+          />
+          <span>
+            <span className="block font-semibold">Mostrar solicitações e responsáveis para professores</span>
+            <span className="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">
+              Quando desativado, professores continuam vendo a quantidade disponível, mas nomes e solicitações ficam ocultos. ADM e TI mantêm a visão completa.
+            </span>
+          </span>
+        </label>
+        {teacherReserveRequestsLoading && <p role="status" className="text-xs text-[hsl(var(--muted-foreground))]">Carregando configuração...</p>}
+        {teacherReserveRequestsSaving && <p role="status" className="text-xs text-[hsl(var(--muted-foreground))]">Salvando configuração...</p>}
+        {teacherReserveRequestsError && <p role="alert" className="rounded-lg bg-[hsl(var(--destructive)/.1)] p-3 text-xs font-semibold text-[hsl(var(--destructive))]">{teacherReserveRequestsError}</p>}
       </div>
     </SectionCard>
     <SectionCard
