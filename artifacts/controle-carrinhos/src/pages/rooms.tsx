@@ -272,7 +272,7 @@ export function RoomsPage({ readOnly = false }: { readOnly?: boolean }) {
              </select>
              <div className="mt-2 flex flex-wrap gap-2">
                <Button type="button" size="sm" variant="secondary" onClick={() => { setCatalogEditor("floor"); setCatalogValue(""); setError(""); }} data-testid="button-add-floor"><Plus size={14} /> Adicionar piso</Button>
-               <Button type="button" size="sm" variant="danger" onClick={() => deleteCatalogOption("floor")} data-testid="button-delete-floor"><Trash2 size={14} /> Excluir piso</Button>
+               <Button type="button" size="sm" variant="secondary" onClick={() => deleteCatalogOption("floor")} data-testid="button-delete-floor"><Trash2 size={14} /> Excluir piso</Button>
              </div>
              {catalogEditor === "floor" && <div className="mt-2 flex gap-2">
                <input value={catalogValue} onChange={(event) => setCatalogValue(event.target.value)} className={inputClass} placeholder="Ex.: 4º piso" aria-label="Novo piso" data-testid="input-new-floor" />
@@ -285,7 +285,7 @@ export function RoomsPage({ readOnly = false }: { readOnly?: boolean }) {
              </select>
              <div className="mt-2 flex flex-wrap gap-2">
                <Button type="button" size="sm" variant="secondary" onClick={() => { setCatalogEditor("segment"); setCatalogValue(""); setError(""); }} data-testid="button-add-segment"><Plus size={14} /> Adicionar seguimento</Button>
-               <Button type="button" size="sm" variant="danger" onClick={() => deleteCatalogOption("segment")} data-testid="button-delete-segment"><Trash2 size={14} /> Excluir seguimento</Button>
+               <Button type="button" size="sm" variant="secondary" onClick={() => deleteCatalogOption("segment")} data-testid="button-delete-segment"><Trash2 size={14} /> Excluir seguimento</Button>
              </div>
              {catalogEditor === "segment" && <div className="mt-2 flex gap-2">
                <input value={catalogValue} onChange={(event) => setCatalogValue(event.target.value)} className={inputClass} placeholder="Ex.: Técnica" aria-label="Novo seguimento" data-testid="input-new-segment" />
