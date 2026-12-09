@@ -42,6 +42,7 @@ export const segmentAbbreviation = (segment: string) => {
 
 type RoomDirectoryValue = {
   rooms: Room[];
+  segmentOptions: string[];
   roomCatalogLoading: boolean;
   roomsSyncError: string;
   syncRooms: () => Promise<void>;
@@ -59,6 +60,39 @@ type RoomDirectoryValue = {
 
 const storageKey = "controle-carrinhos-rooms";
 const factoryResetKey = "controle-carrinhos-rooms-factory-reset";
+export const segmentCatalogStorageKey = "controle-carrinhos-segment-options";
+export const defaultSegmentOptions = [
+  "Educação Infantil",
+  "Fundamental 1",
+  "Fundamental 2",
+  "Ensino Médio",
+  "Contraturno",
+] as const;
+export const segmentCatalogChangedEvent = "controle-carrinhos-segment-catalog-changed";
+
+export const readSegmentCatalog = () => {
+  if (typeof window === "undefined") return [];
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(segmentCatalogStorageKey) ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === "string" && Boolean(value.trim()))
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+export const persistSegmentCatalog = (values: string[]) => {
+  const unique = [...new Set(values.map((value) => value.trim()).filter(Boolean))];
+  const custom = unique.filter((value) => !(defaultSegmentOptions as readonly string[]).includes(value));
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(segmentCatalogStorageKey, JSON.stringify(custom));
+    window.dispatchEvent(new Event(segmentCatalogChangedEvent));
+  }
+};
+
+export const mergeSegmentOptions = (...groups: string[][]) =>
+  [...new Set(groups.flat().map((value) => value.trim()).filter(Boolean))];
 const legacySampleRoomIds = new Set([
   "room-02",
   "room-08",
@@ -86,6 +120,7 @@ const normalizeRoomRecord = (room: Room): Room => {
 };
 
 const segmentForClass = (className: string, fallback: string): Segment => {
+  if (!(defaultSegmentOptions as readonly string[]).includes(fallback)) return fallback as Segment;
   const normalized = className.trim().toLocaleUpperCase("pt-BR");
   if (normalized === "CONTRATURNO") return "Contraturno";
   if (/^(PR[EÉ]|MAT\.?)(\s|$)/.test(normalized)) return "Educação Infantil";
@@ -126,6 +161,7 @@ const RoomDirectoryContext = createContext<RoomDirectoryValue | null>(null);
 
 export function RoomDirectoryProvider({ children }: { children: ReactNode }) {
   const [rooms, setRooms] = useState<Room[]>(readRooms);
+  const [segmentCatalog, setSegmentCatalog] = useState<string[]>(readSegmentCatalog);
   const roomsRef = useRef(rooms);
   const [roomCatalogLoading, setRoomCatalogLoading] = useState(true);
   const [roomsSyncError, setRoomsSyncError] = useState("");
@@ -140,8 +176,13 @@ export function RoomDirectoryProvider({ children }: { children: ReactNode }) {
       window.localStorage.setItem(factoryResetKey, "1");
       queueRoomSave();
     };
+    const refreshSegmentCatalog = () => setSegmentCatalog(readSegmentCatalog());
     window.addEventListener("controle-carrinhos-clear-rooms", clearRooms);
-    return () => window.removeEventListener("controle-carrinhos-clear-rooms", clearRooms);
+    window.addEventListener(segmentCatalogChangedEvent, refreshSegmentCatalog);
+    return () => {
+      window.removeEventListener("controle-carrinhos-clear-rooms", clearRooms);
+      window.removeEventListener(segmentCatalogChangedEvent, refreshSegmentCatalog);
+    };
   }, []);
   const classEntries = useMemo(() => rooms.flatMap((room) =>
     ([
@@ -160,6 +201,12 @@ export function RoomDirectoryProvider({ children }: { children: ReactNode }) {
   const roomOptions = useMemo(() => [...rooms]
     .sort((first, second) => Number(first.number) - Number(second.number))
     .map((room) => roomLabel(room.number)), [rooms]);
+  const segmentOptions = useMemo(() => mergeSegmentOptions(
+    [...defaultSegmentOptions],
+    segmentCatalog,
+    rooms.map((room) => room.segment),
+    classEntries.map((entry) => entry.segment),
+  ), [rooms, segmentCatalog, classEntries]);
   const roomOptionsForSegment = (segment: Segment) => [...new Set(
     classEntries.filter((entry) => entry.segment === segment).map((entry) => entry.room),
   )].sort((first, second) => Number(normalizeRoom(first)) - Number(normalizeRoom(second)));
@@ -330,7 +377,7 @@ export function RoomDirectoryProvider({ children }: { children: ReactNode }) {
   const floorForRoom = (room: string) =>
     rooms.find((item) => normalizeRoom(roomLabel(item.number)) === normalizeRoom(room))?.floor ?? "Piso não informado";
 
-  return <RoomDirectoryContext.Provider value={{ rooms, roomCatalogLoading, roomsSyncError, syncRooms, classEntries, roomOptions, roomOptionsForSegment, addRoom, updateRoom, deleteRoom, deleteRooms, roomForClass, classesForRoom, floorForRoom }}>{children}</RoomDirectoryContext.Provider>;
+  return <RoomDirectoryContext.Provider value={{ rooms, segmentOptions, roomCatalogLoading, roomsSyncError, syncRooms, classEntries, roomOptions, roomOptionsForSegment, addRoom, updateRoom, deleteRoom, deleteRooms, roomForClass, classesForRoom, floorForRoom }}>{children}</RoomDirectoryContext.Provider>;
 }
 
 export function useRoomDirectory() {

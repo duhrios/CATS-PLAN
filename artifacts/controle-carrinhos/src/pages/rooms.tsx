@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { CalendarDays, Check, DoorOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, EmptyState, Field, IconButton, Modal, PageHeader, SectionCard, inputClass } from "@/components/app-ui";
-import { segments } from "@/lib/campus-data";
-import { segmentAbbreviation, type Room, useRoomDirectory } from "@/lib/room-directory";
+import {
+  defaultSegmentOptions,
+  persistSegmentCatalog,
+  readSegmentCatalog,
+  segmentAbbreviation,
+  type Room,
+  useRoomDirectory,
+} from "@/lib/room-directory";
 
 const splitClasses = (value: string) => value.split(/\n|,/).map((item) => item.trim()).filter(Boolean);
 const cleanRoomNumber = (value: string) => value.trim().replace(/^sala\s*/i, "");
 const emptyForm = { number: "", floor: "Térreo", segment: "Fundamental 2" as string, morningClasses: "", afternoonClasses: "" };
 const floorCatalogStorageKey = "controle-carrinhos-floor-options";
-const segmentCatalogStorageKey = "controle-carrinhos-segment-options";
 const defaultFloorOptions = ["Subsolo", "Térreo", "1º piso", "2º piso", "3º piso"];
 
 const uniqueValues = (values: string[]) => [...new Set(values.map((value) => value.trim()).filter(Boolean))];
@@ -50,7 +55,7 @@ export function RoomsPage({ readOnly = false }: { readOnly?: boolean }) {
     uniqueValues([...defaultFloorOptions, ...readCatalog(floorCatalogStorageKey), ...rooms.map((room) => room.floor)]),
   );
   const [segmentOptions, setSegmentOptions] = useState<string[]>(() =>
-    uniqueValues([...segments, ...readCatalog(segmentCatalogStorageKey), ...rooms.map((room) => room.segment)]),
+    uniqueValues([...defaultSegmentOptions, ...readSegmentCatalog(), ...rooms.map((room) => room.segment)]),
   );
 
   const closeModal = () => {
@@ -85,10 +90,14 @@ export function RoomsPage({ readOnly = false }: { readOnly?: boolean }) {
   };
 
   const persistCustomCatalog = (kind: "floor" | "segment", values: string[]) => {
-    const defaults = kind === "floor" ? defaultFloorOptions : [...segments];
+    const defaults = kind === "floor" ? defaultFloorOptions : [...defaultSegmentOptions];
+    if (kind === "segment") {
+      persistSegmentCatalog(values);
+      return;
+    }
     const custom = values.filter((value) => !defaults.includes(value));
     window.localStorage.setItem(
-      kind === "floor" ? floorCatalogStorageKey : segmentCatalogStorageKey,
+      floorCatalogStorageKey,
       JSON.stringify(custom),
     );
   };

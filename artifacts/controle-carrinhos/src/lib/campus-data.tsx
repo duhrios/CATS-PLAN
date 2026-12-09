@@ -35,7 +35,7 @@ export const segments = [
   "Ensino Médio",
   "Contraturno",
 ] as const;
-export type Segment = (typeof segments)[number];
+export type Segment = string;
 export type ReservationKind = "Aula" | "Reserva";
 
 export type TeacherProfile = {

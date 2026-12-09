@@ -43,16 +43,9 @@ const rejectOperatorReservationChanges: RequestHandler = (req, res, next) => {
   return next();
 };
 const teacherProfileSettingKey = "teacher-profiles-v1";
-const teacherSegments = [
-  "Educação Infantil",
-  "Fundamental 1",
-  "Fundamental 2",
-  "Ensino Médio",
-  "Contraturno",
-] as const;
-type TeacherSegment = (typeof teacherSegments)[number];
+type TeacherSegment = string;
 const isTeacherSegment = (value: unknown): value is TeacherSegment =>
-  typeof value === "string" && teacherSegments.includes(value as TeacherSegment);
+  typeof value === "string" && Boolean(value.trim()) && value.length <= 80;
 
 const requiredText = (value: unknown, field: string) => {
   if (typeof value !== "string" || !value.trim()) {

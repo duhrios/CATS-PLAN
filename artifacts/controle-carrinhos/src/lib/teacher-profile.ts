@@ -1,5 +1,5 @@
 import { refreshAuthenticatedSession } from "@/lib/auth-session";
-import { segments, type Segment, type TeacherProfile } from "@/lib/campus-data";
+import { type Segment, type TeacherProfile } from "@/lib/campus-data";
 
 export type SavedTeacherProfile = TeacherProfile & { className: string };
 
@@ -13,7 +13,9 @@ const parseProfile = (value: unknown): SavedTeacherProfile => {
     typeof value.email !== "string" ||
     !("segment" in value) ||
     typeof value.segment !== "string" ||
-    !segments.includes(value.segment as Segment) ||
+    typeof value.segment !== "string" ||
+    !value.segment.trim() ||
+    value.segment.length > 80 ||
     !("subject" in value) ||
     typeof value.subject !== "string" ||
     !("className" in value) ||
@@ -21,7 +23,9 @@ const parseProfile = (value: unknown): SavedTeacherProfile => {
     ("additionalSegments" in value &&
       (!Array.isArray(value.additionalSegments) ||
         !value.additionalSegments.every((segment) =>
-          segments.includes(segment as Segment),
+          typeof segment === "string" &&
+          Boolean(segment.trim()) &&
+          segment.length <= 80,
         )))
   ) {
     throw new Error("O servidor retornou um perfil docente inválido.");

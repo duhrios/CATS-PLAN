@@ -14,8 +14,7 @@ import {
 
 const router: IRouter = Router();
 const profileSettingKey = "teacher-profiles-v1";
-const segments = ["Educação Infantil", "Fundamental 1", "Fundamental 2", "Ensino Médio", "Contraturno"] as const;
-type TeacherSegment = (typeof segments)[number];
+type TeacherSegment = string;
 type TeacherProfileMetadata = {
   segment: TeacherSegment;
   subject: string;
@@ -26,7 +25,7 @@ type TeacherProfileMetadataMap = Record<string, TeacherProfileMetadata>;
 
 const normalizeName = (value: string) => value.trim().replace(/\s+/g, " ");
 const isTeacherSegment = (value: unknown): value is TeacherSegment =>
-  typeof value === "string" && segments.includes(value as TeacherSegment);
+  typeof value === "string" && Boolean(value.trim()) && value.length <= 80;
 const requiresSubject = (segment: TeacherSegment) =>
   segment === "Fundamental 2" || segment === "Ensino Médio";
 
@@ -58,7 +57,7 @@ const getTeacherProfiles = async (): Promise<TeacherProfileMetadataMap> => {
       (profile.additionalSegments !== undefined &&
         (!Array.isArray(profile.additionalSegments) ||
           !profile.additionalSegments.every((segment: unknown) =>
-            (segment === "Fundamental 2" || segment === "Ensino Médio") &&
+            isTeacherSegment(segment) &&
             segment !== profile.segment,
           ) ||
           new Set(profile.additionalSegments).size !== profile.additionalSegments.length))
@@ -97,13 +96,13 @@ const validateProfile = (value: unknown) => {
   if (
     !Array.isArray(additionalSegments) ||
     !additionalSegments.every((segment) =>
-      (segment === "Fundamental 2" || segment === "Ensino Médio") &&
+      isTeacherSegment(segment) &&
       segment !== profile.segment,
     ) ||
     new Set(additionalSegments).size !== additionalSegments.length
   ) {
     return {
-      error: "Os segmentos adicionais devem ser Fundamental 2 ou Ensino Médio, sem repetir o segmento principal.",
+      error: "Os segmentos adicionais devem ser válidos e não podem repetir o segmento principal.",
     } as const;
   }
   const subject = typeof profile.subject === "string" ? profile.subject.trim() : "";

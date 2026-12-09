@@ -7,6 +7,9 @@ const { useRoomDirectory } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/room-directory", () => ({
+  defaultSegmentOptions: ["Educação Infantil", "Fundamental 1", "Fundamental 2", "Ensino Médio", "Contraturno"],
+  readSegmentCatalog: () => [],
+  persistSegmentCatalog: vi.fn(),
   segmentAbbreviation: (segment: string) => segment.slice(0, 2),
   useRoomDirectory,
 }));

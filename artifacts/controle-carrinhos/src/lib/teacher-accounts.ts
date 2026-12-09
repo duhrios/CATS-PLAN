@@ -1,7 +1,7 @@
-import { segments, type Segment } from "@/lib/campus-data";
+import { type Segment } from "@/lib/campus-data";
 
 const isSegment = (value: unknown): value is Segment =>
-  typeof value === "string" && segments.some((segment) => segment === value);
+  typeof value === "string" && Boolean(value.trim()) && value.length <= 80;
 
 export type TeacherAccessAccount = {
   id: string;

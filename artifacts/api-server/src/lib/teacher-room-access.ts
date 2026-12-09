@@ -1,11 +1,6 @@
 import type { CampusRoom } from "./room-directory";
 
-type TeacherSegment =
-  | "Educação Infantil"
-  | "Fundamental 1"
-  | "Fundamental 2"
-  | "Ensino Médio"
-  | "Contraturno";
+type TeacherSegment = string;
 
 export type TeacherRoomProfile = {
   segment: TeacherSegment;

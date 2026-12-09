@@ -26,6 +26,7 @@ vi.mock("@/lib/campus-data", async (importOriginal) => {
 vi.mock("@/lib/room-directory", () => ({
   useRoomDirectory: () => ({
     classEntries: [],
+    segmentOptions: ["Educação Infantil", "Fundamental 1", "Fundamental 2", "Ensino Médio", "Contraturno", "Técnico"],
     roomOptions,
     floorForRoom: () => "1º piso",
     roomForClass: (className: string) => className ? "Sala 22" : "",
@@ -476,6 +477,9 @@ describe("reservation modal teacher selection", () => {
     const teacherSelect = await screen.findByTestId("select-reservation-teacher");
     expect(screen.getByRole("option", { name: "Ana Souza" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /ana\.souza@/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId("select-reservation-segment")).toContainElement(
+      screen.getByRole("option", { name: "Técnico" }),
+    );
     fireEvent.change(teacherSelect, { target: { value: "21" } });
     expect(screen.getByTestId("input-reservation-subject")).toHaveValue("Ciências");
     expect(screen.getByTestId("input-reservation-class")).toHaveValue("7º ano A");

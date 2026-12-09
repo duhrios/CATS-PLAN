@@ -64,7 +64,6 @@ import {
   getCartScheduleForDate,
   isSameDayReservationAllowed,
   reservationSameDayWindowLabel,
-  segments,
   type Reservation,
   type ReservationKind,
   type Segment,
@@ -560,7 +559,7 @@ export function ReservationModal({
   reserveAvailable: number;
   teacherReserved: number;
 }) {
-  const { classEntries, roomForClass, classesForRoom, roomOptionsForSegment } =
+  const { classEntries, segmentOptions, roomForClass, classesForRoom, roomOptionsForSegment } =
     useRoomDirectory();
   const { carts, reservations, wifiRooms, wifiPoints, movementSettings, campusSettings, cartSchedules } = useCampusData();
   const [error, setError] = useState("");
@@ -962,7 +961,7 @@ export function ReservationModal({
                 className={inputClass}
                 data-testid="select-reservation-segment"
               >
-                {segments.map((segment) => (
+                {segmentOptions.map((segment) => (
                   <option key={segment} value={segment}>
                     {segment}
                   </option>
@@ -1270,7 +1269,7 @@ export function ReservationsPage({
   mode?: "admin" | "user" | "operator";
 }) {
   const [location] = useLocation();
-  const { floorForRoom } = useRoomDirectory();
+  const { floorForRoom, segmentOptions } = useRoomDirectory();
   const {
     reservations,
     replaceReservations,
@@ -1644,7 +1643,7 @@ export function ReservationsPage({
             </div>
             {mode !== "user" && (
               <div className="flex gap-1 overflow-auto">
-                {["Todos", ...segments].map((segment) => (
+                {["Todos", ...segmentOptions].map((segment) => (
                   <button
                     key={segment}
                     type="button"

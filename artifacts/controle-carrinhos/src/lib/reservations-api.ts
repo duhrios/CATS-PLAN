@@ -1,4 +1,4 @@
-import { segments, type Reservation, type Segment } from "@/lib/campus-data";
+import { type Reservation, type Segment } from "@/lib/campus-data";
 
 const refreshReservationsEvent = "controle-carrinhos:refresh-reservations";
 
@@ -60,7 +60,9 @@ const fromRecord = (item: ReservationRecord): Reservation => ({
     : {}),
   segment: item.className.trim().toLocaleLowerCase("pt-BR") === "contraturno"
     ? "Contraturno"
-    : segments.includes(item.segment as Segment) ? item.segment as Segment : "Fundamental 2",
+    : typeof item.segment === "string" && item.segment.trim() && item.segment.length <= 80
+      ? item.segment as Segment
+      : "Fundamental 2",
   subject: item.subject,
   className: item.className,
   room: item.room,
