@@ -611,6 +611,18 @@ describe("teacher spreadsheet view", () => {
     vi.useRealTimers();
   });
 
+  it("shows only the reserve tab on the dedicated Chromebook reserve page", () => {
+    render(<SpreadsheetViewPage initialMode="reserve" />);
+
+    expect(screen.getAllByRole("tab")).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: "Reserva" }))
+      .toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Acesso Rápido" }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Acesso Completo" }))
+      .not.toBeInTheDocument();
+  });
+
   it("opens quick access by default and restores the last selected mode", async () => {
     const { unmount } = render(<SpreadsheetViewPage />);
     const quickTab = screen.getByRole("tab", { name: /acesso rápido/i });

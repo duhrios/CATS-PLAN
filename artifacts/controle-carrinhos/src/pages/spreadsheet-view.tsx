@@ -3903,34 +3903,38 @@ export function SpreadsheetViewPage({
         aria-label="Modo de visualização da planilha"
         className="flex flex-wrap gap-2"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "quick"}
-          onClick={() => selectSpreadsheetMode("quick")}
-          className={`inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition ${
-            mode === "quick"
-              ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]"
-              : "border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]"
-          }`}
-        >
-          <Table2 size={16} />
-          Acesso Rápido
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === "complete"}
-          onClick={() => selectSpreadsheetMode("complete")}
-          className={`inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition ${
-            mode === "complete"
-              ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]"
-              : "border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]"
-          }`}
-        >
-          <List size={16} />
-          Acesso Completo
-        </button>
+        {initialMode !== "reserve" && (
+          <>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "quick"}
+              onClick={() => selectSpreadsheetMode("quick")}
+              className={`inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition ${
+                mode === "quick"
+                  ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]"
+                  : "border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]"
+              }`}
+            >
+              <Table2 size={16} />
+              Acesso Rápido
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "complete"}
+              onClick={() => selectSpreadsheetMode("complete")}
+              className={`inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition ${
+                mode === "complete"
+                  ? "border-[hsl(var(--primary))] bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]"
+                  : "border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]"
+              }`}
+            >
+              <List size={16} />
+              Acesso Completo
+            </button>
+          </>
+        )}
         <button
           type="button"
           role="tab"
