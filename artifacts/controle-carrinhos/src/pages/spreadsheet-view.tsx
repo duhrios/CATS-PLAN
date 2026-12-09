@@ -2402,6 +2402,7 @@ function ReserveAccess({
   periodFilter,
   canEdit,
   teacherView,
+  dedicatedTeacherReserveView,
   showTeacherReserveRequests,
   onUpdateReservation,
 }: {
@@ -2423,6 +2424,7 @@ function ReserveAccess({
   periodFilter: PeriodFilter;
   canEdit: boolean;
   teacherView: boolean;
+  dedicatedTeacherReserveView: boolean;
   showTeacherReserveRequests: boolean;
   onUpdateReservation: (
     reservation: Omit<Reservation, "id" | "status">,
@@ -2834,9 +2836,11 @@ function ReserveAccess({
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#31465f]">
-              {reserveUnits.length} disponíveis / {reserveStockCount} em reserva
-            </span>
+            {!dedicatedTeacherReserveView && (
+              <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#31465f]">
+                {reserveUnits.length} disponíveis / {reserveStockCount} em reserva
+              </span>
+            )}
             {teacherView && (
               <Link
                 href="/usuario/reservas?nova=1&chromebooks=1"
@@ -2854,7 +2858,14 @@ function ReserveAccess({
             Clique para selecionar uma unidade; segure Ctrl (ou Cmd no Mac) para selecionar várias, ou arraste sobre as unidades. Volte pelo caminho do arraste para desmarcar as unidades percorridas.
           </p>
         )}
-        {teacherView && reserveUnits.length > 0 ? (
+        {dedicatedTeacherReserveView ? (
+          <p
+            className="text-sm font-semibold text-[#31465f]"
+            data-testid="teacher-reserve-pickup-instruction"
+          >
+            Para esta opção, é necessário comparecer ao setor de TI para realizar a retirada.
+          </p>
+        ) : teacherView && reserveUnits.length > 0 ? (
           <p className="text-sm font-semibold text-[#31465f]" data-testid="teacher-reserve-availability">
             {reserveUnits.length} Chromebook{reserveUnits.length === 1 ? "" : "s"} {reserveUnits.length === 1 ? "disponível" : "disponíveis"} para solicitação.
           </p>
@@ -3027,7 +3038,7 @@ function ReserveAccess({
         )}
       </div>
 
-      {showTeacherReserveRequests ? (
+      {dedicatedTeacherReserveView ? null : showTeacherReserveRequests ? (
       <>
       {sortedAssignments.length > 0 && (
         <div className="space-y-3">
@@ -3440,6 +3451,7 @@ export function SpreadsheetViewPage({
   const currentTeacherName =
     readOnly && session?.role === "user" ? session.name : "";
   const isTeacherView = readOnly && session?.role === "user";
+  const isDedicatedReservePage = initialMode === "reserve";
   const [teacherProfile, setTeacherProfile] = useState<TeacherProfile | null>(null);
   const [teacherProfileError, setTeacherProfileError] = useState("");
   const [teacherAccessAccounts, setTeacherAccessAccounts] = useState<TeacherAccessAccount[]>([]);
@@ -3458,7 +3470,9 @@ export function SpreadsheetViewPage({
   const [teacherReservationsLoaded, setTeacherReservationsLoaded] = useState(false);
   const [teacherReservationsError, setTeacherReservationsError] = useState("");
   const [teacherReserveRequestsVisible, setTeacherReserveRequestsVisible] = useState(false);
-  const [teacherReserveRequestsLoading, setTeacherReserveRequestsLoading] = useState(isTeacherView);
+  const [teacherReserveRequestsLoading, setTeacherReserveRequestsLoading] = useState(
+    isTeacherView && !isDedicatedReservePage,
+  );
   const [teacherReserveRequestsError, setTeacherReserveRequestsError] = useState("");
   const [selectedCompleteCart, setSelectedCompleteCart] = useState(() => {
     try {
@@ -3501,16 +3515,19 @@ export function SpreadsheetViewPage({
   const teacherFrom = formatDateKey(workWeekDates[0]);
   const teacherTo = formatDateKey(workWeekDates.at(-1)!);
   const teacherReserveVisibilityPending =
-    isTeacherReserveView && teacherReserveRequestsLoading;
+    isTeacherReserveView && !isDedicatedReservePage && teacherReserveRequestsLoading;
   const canLoadTeacherReservations = !isTeacherReserveView ||
-    (!teacherReserveRequestsLoading && teacherReserveRequestsVisible);
+    (!isDedicatedReservePage &&
+      !teacherReserveRequestsLoading &&
+      teacherReserveRequestsVisible);
   const teacherSegments: Segment[] = teacherProfile
     ? [...new Set([teacherProfile.segment, ...(teacherProfile.additionalSegments ?? [])])]
     : [];
   const teacherProfileClassName = teacherProfile?.className ?? "";
   const visibleReservations = readOnly ? teacherReservations : reservations;
   const showTeacherReserveRequests = !isTeacherView ||
-    (teacherReserveRequestsVisible &&
+    (!isDedicatedReservePage &&
+      teacherReserveRequestsVisible &&
       !teacherReserveRequestsLoading &&
       !teacherReserveRequestsError);
   useEffect(() => {
@@ -3544,7 +3561,7 @@ export function SpreadsheetViewPage({
     workWeekDates.map(formatDateKey),
   );
   useEffect(() => {
-    if (!isTeacherView) {
+    if (!isTeacherView || isDedicatedReservePage) {
       setTeacherReserveRequestsVisible(true);
       setTeacherReserveRequestsLoading(false);
       setTeacherReserveRequestsError("");
@@ -3577,9 +3594,16 @@ export function SpreadsheetViewPage({
       active = false;
       window.clearInterval(interval);
     };
-  }, [isTeacherView]);
+  }, [isDedicatedReservePage, isTeacherView]);
   useEffect(() => {
     if (!readOnly) return;
+    if (isTeacherReserveView && isDedicatedReservePage) {
+      setTeacherReservations([]);
+      setTeacherReservationsLoaded(true);
+      setTeacherReservationsLoading(false);
+      setTeacherReservationsError("");
+      return;
+    }
     if (
       isTeacherReserveView &&
       !teacherReserveRequestsLoading &&
@@ -3628,6 +3652,7 @@ export function SpreadsheetViewPage({
     };
   }, [
     canLoadTeacherReservations,
+    isDedicatedReservePage,
     isTeacherReserveView,
     readOnly,
     teacherFrom,
@@ -4054,6 +4079,7 @@ export function SpreadsheetViewPage({
           periodFilter={periodFilter}
           canEdit={canDirectBook}
           teacherView={isTeacherView}
+          dedicatedTeacherReserveView={isTeacherView && isDedicatedReservePage}
           showTeacherReserveRequests={showTeacherReserveRequests}
           onUpdateReservation={updateReservationFromSheet}
         />

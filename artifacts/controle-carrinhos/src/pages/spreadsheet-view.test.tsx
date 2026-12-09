@@ -826,7 +826,7 @@ describe("teacher spreadsheet view", () => {
     expect(screen.getByTestId("reserve-unit-B49")).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("shows the Chromebook availability count and hides request names when disabled by ADM", async () => {
+  it("shows pickup instructions instead of administrative details on the teacher reserve page", async () => {
     getSession.mockReturnValue({ role: "user", name: "Ana Souza" });
     loadTeacherReserveRequestsVisible.mockResolvedValue(false);
     loadTeacherReservations.mockResolvedValue([{
@@ -864,18 +864,22 @@ describe("teacher spreadsheet view", () => {
 
     render(<SpreadsheetViewPage readOnly initialMode="reserve" />);
 
-    expect(await screen.findByTestId("teacher-reserve-availability"))
-      .toHaveTextContent("1 Chromebook disponível");
+    expect(await screen.findByTestId("teacher-reserve-pickup-instruction"))
+      .toHaveTextContent(
+        "Para esta opção, é necessário comparecer ao setor de TI para realizar a retirada.",
+      );
     expect(screen.getByTestId("link-teacher-reserve-chromebooks"))
       .toHaveAttribute("href", "/usuario/reservas?nova=1&chromebooks=1");
-    expect(screen.getByTestId("teacher-reserve-requests-hidden")).toBeVisible();
+    expect(screen.queryByTestId("teacher-reserve-availability")).not.toBeInTheDocument();
+    expect(screen.queryByText("1 disponíveis / 2 em reserva")).not.toBeInTheDocument();
     expect(screen.queryByText("Responsável confidencial")).not.toBeInTheDocument();
     expect(screen.queryByText("Solicitante confidencial")).not.toBeInTheDocument();
     expect(screen.queryByTestId("reserve-unit-B49")).not.toBeInTheDocument();
+    expect(loadTeacherReserveRequestsVisible).not.toHaveBeenCalled();
     expect(loadTeacherReservations).not.toHaveBeenCalled();
   });
 
-  it("shows shared Chromebook requests and responsible people when ADM enables visibility", async () => {
+  it("keeps administrative Chromebook details hidden on the teacher reserve page", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-09T12:00:00.000Z"));
     getSession.mockReturnValue({ role: "user", name: "Ana Souza" });
@@ -913,21 +917,20 @@ describe("teacher spreadsheet view", () => {
       movementSettings: { allowCartATransitionScheduling: false },
       replaceReservations: vi.fn(),
     });
-
     render(<SpreadsheetViewPage readOnly initialMode="reserve" />);
 
-    await waitFor(() =>
-      expect(screen.getAllByText("Responsável visível").length).toBeGreaterThan(0),
-    );
-    expect(screen.getByTestId("reserve-assignment-B50")).toBeInTheDocument();
-    expect(await screen.findByText("Professora solicitante")).toBeInTheDocument();
-    expect(loadTeacherReservations).toHaveBeenCalledWith(
-      monday,
-      formatDateKey(new Date("2026-12-11T12:00:00")),
-      "reserve",
-    );
-    expect(screen.getByTestId("teacher-reserve-availability"))
-      .toHaveTextContent("1 Chromebook disponível");
+    expect(await screen.findByTestId("teacher-reserve-pickup-instruction"))
+      .toHaveTextContent(
+        "Para esta opção, é necessário comparecer ao setor de TI para realizar a retirada.",
+      );
+    expect(screen.getByTestId("link-teacher-reserve-chromebooks"))
+      .toHaveAttribute("href", "/usuario/reservas?nova=1&chromebooks=1");
+    expect(screen.queryByText("1 disponíveis / 2 em reserva")).not.toBeInTheDocument();
+    expect(screen.queryByText("Responsável visível")).not.toBeInTheDocument();
+    expect(screen.queryByText("Professora solicitante")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("reserve-assignment-B50")).not.toBeInTheDocument();
+    expect(loadTeacherReserveRequestsVisible).not.toHaveBeenCalled();
+    expect(loadTeacherReservations).not.toHaveBeenCalled();
   });
 
   it("counts manually assigned reserve Chromebooks as a teacher request", () => {

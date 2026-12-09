@@ -895,9 +895,9 @@ export function ConfigurationPage() {
             data-testid="toggle-teacher-reserve-requests"
           />
           <span>
-            <span className="block font-semibold">Mostrar solicitações e responsáveis para professores</span>
+            <span className="block font-semibold">Mostrar solicitações e responsáveis na Planilha para professores</span>
             <span className="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">
-              Quando desativado, professores continuam vendo a quantidade disponível, mas nomes e solicitações ficam ocultos. ADM e TI mantêm a visão completa.
+              Controla os dados de reservas exibidos na Planilha. Na aba Chromebook Reserva, professores veem apenas a orientação para retirar os equipamentos no setor de TI; estoque e responsáveis permanecem exclusivos de ADM/TI.
             </span>
           </span>
         </label>
