@@ -231,7 +231,7 @@ export function OperatorSettingsPage({
       )}
       {!embedded && (
         <SectionCard
-          title="Disponibilidade de Chromebook Reserva"
+          title="Chromebooks Reserva"
           eyebrow="Configuração compartilhada"
           defaultExpanded
         >

@@ -242,7 +242,7 @@ describe("configuration data maintenance", () => {
     }));
   });
 
-  it("groups agenda settings and places device preferences below the two main sections", async () => {
+  it("groups Chromebook reserve settings separately from agenda settings", async () => {
     render(<ConfigurationPage />);
     await waitFor(() =>
       expect(screen.getByTestId("toggle-teacher-spreadsheet")).toBeChecked(),
@@ -250,6 +250,9 @@ describe("configuration data maintenance", () => {
 
     const operationalSection = screen
       .getByRole("button", { name: "Minimizar Configurações operacionais" })
+      .closest("section");
+    const reserveSection = screen
+      .getByRole("button", { name: "Minimizar Chromebooks Reserva" })
       .closest("section");
     const agendaSection = screen
       .getByRole("button", { name: "Minimizar Agenda/Chromebooks" })
@@ -261,11 +264,17 @@ describe("configuration data maintenance", () => {
     expect(operationalSection).toContainElement(
       screen.getByRole("button", { name: "Maximizar Duração do login" }),
     );
-    expect(agendaSection).toContainElement(
-      screen.getByRole("button", { name: "Maximizar Agendamentos dos carrinhos" }),
+    expect(reserveSection).toContainElement(
+      screen.getByTestId("toggle-reservations-enabled"),
+    );
+    expect(reserveSection).toContainElement(
+      screen.getByTestId("input-reservation-limit"),
+    );
+    expect(reserveSection).toContainElement(
+      screen.getByTestId("toggle-teacher-reserve-requests"),
     );
     expect(agendaSection).toContainElement(
-      screen.getByRole("button", { name: "Maximizar Categoria Reservas" }),
+      screen.getByRole("button", { name: "Maximizar Agendamentos dos carrinhos" }),
     );
     expect(agendaSection).toContainElement(
       screen.getByRole("button", { name: "Maximizar Movimentação dos carrinhos" }),
@@ -283,31 +292,30 @@ describe("configuration data maintenance", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
+      reserveSection!.compareDocumentPosition(agendaSection!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
       agendaSection!.compareDocumentPosition(preferencesSection!) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 
-  it("places reserve availability and its limit under agenda settings", async () => {
+  it("places Chromebook reserve availability, limit, and visibility in its own group", async () => {
     render(<ConfigurationPage />);
     await waitFor(() =>
       expect(screen.getByTestId("toggle-teacher-spreadsheet")).toBeChecked(),
     );
 
-    const agendaSection = screen
-      .getByRole("button", { name: "Minimizar Agenda/Chromebooks" })
+    const reserveSection = screen
+      .getByRole("button", { name: "Minimizar Chromebooks Reserva" })
       .closest("section");
-    const categoryToggle = screen.getByRole("button", {
-      name: "Maximizar Categoria Reservas",
-    });
-    expect(agendaSection).toContainElement(categoryToggle);
-
-    fireEvent.click(categoryToggle);
-    const reserveDetailsButton = screen.getByRole("button", {
-      name: "Mostrar detalhes da Categoria Reservas",
-    });
-    fireEvent.click(reserveDetailsButton);
     const enabledToggle = screen.getByTestId("toggle-reservations-enabled");
+    expect(reserveSection).toContainElement(enabledToggle);
+    expect(reserveSection).toContainElement(screen.getByTestId("input-reservation-limit"));
+    expect(reserveSection).toContainElement(
+      screen.getByTestId("toggle-teacher-reserve-requests"),
+    );
     expect(screen.getByText("Controle compartilhado para ADM/TI. Ative para receber solicitações; quando desativado, professores não podem solicitar. A reserva não segue os horários de aula e deve ser devolvida no mesmo dia.")).toBeInTheDocument();
     expect(enabledToggle).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(enabledToggle);
