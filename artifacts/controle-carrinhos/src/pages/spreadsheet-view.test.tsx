@@ -866,6 +866,8 @@ describe("teacher spreadsheet view", () => {
 
     expect(await screen.findByTestId("teacher-reserve-availability"))
       .toHaveTextContent("1 Chromebook disponível");
+    expect(screen.getByTestId("link-teacher-reserve-chromebooks"))
+      .toHaveAttribute("href", "/usuario/reservas?nova=1&chromebooks=1");
     expect(screen.getByTestId("teacher-reserve-requests-hidden")).toBeVisible();
     expect(screen.queryByText("Responsável confidencial")).not.toBeInTheDocument();
     expect(screen.queryByText("Solicitante confidencial")).not.toBeInTheDocument();

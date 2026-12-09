@@ -10,6 +10,7 @@ import {
   Table2,
   Eye,
   Laptop,
+  Plus,
   RotateCcw,
   GripVertical,
   Lightbulb,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "wouter";
 import { Button, PageHeader, StatusPill, todayISO } from "@/components/app-ui";
 import {
   type Cart,
@@ -2831,9 +2833,21 @@ function ReserveAccess({
               Chromebooks separados para reserva
             </h2>
           </div>
-          <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#31465f]">
-            {reserveUnits.length} disponíveis / {reserveStockCount} em reserva
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#31465f]">
+              {reserveUnits.length} disponíveis / {reserveStockCount} em reserva
+            </span>
+            {teacherView && (
+              <Link
+                href="/usuario/reservas?nova=1&chromebooks=1"
+                className="inline-flex h-9 items-center gap-2 rounded-lg bg-[hsl(var(--primary))] px-3 text-xs font-semibold text-[hsl(var(--primary-foreground))]"
+                data-testid="link-teacher-reserve-chromebooks"
+              >
+                <Plus size={15} />
+                Solicitar Chromebooks
+              </Link>
+            )}
+          </div>
         </div>
         {!teacherView && (
           <p className="mb-3 text-[11px] text-slate-600">
