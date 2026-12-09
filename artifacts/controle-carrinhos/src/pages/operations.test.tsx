@@ -627,6 +627,44 @@ describe("reservation modal teacher selection", () => {
     })));
   });
 
+  it("defaults reserve times to the current Brazil time and suggests a 30-minute end", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-09T19:25:00.000Z"));
+    try {
+      useCampusData.mockReturnValue({
+        carts: [],
+        reservations: [],
+        wifiRooms: [],
+        wifiPoints: [],
+        movementSettings: { allowCartATransitionScheduling: false },
+        campusSettings: { reservationsEnabled: true, reservationLimit: 10 },
+        cartSchedules: {},
+      });
+
+      render(
+        <ReservationModal
+          mode="user"
+          initialKind="Reserva"
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+          teacher={{ name: "Ana Souza", segment: "Fundamental 2", subject: "Ciências" }}
+          reserveAvailable={1}
+          teacherReserved={0}
+        />,
+      );
+
+      expect(screen.getByTestId("input-reservation-start")).toHaveValue("16:25");
+      expect(screen.getByTestId("input-reservation-end")).toHaveValue("16:55");
+
+      fireEvent.change(screen.getByTestId("input-reservation-start"), {
+        target: { value: "16:40" },
+      });
+      expect(screen.getByTestId("input-reservation-end")).toHaveValue("17:10");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("rejects a Chromebook reservation that would continue past the selected day", async () => {
     const onSave = vi.fn();
     useCampusData.mockReturnValue({

@@ -90,6 +90,23 @@ const dateToISO = (value: Date) => {
   const pad = (part: number) => String(part).padStart(2, "0");
   return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
 };
+const currentBrazilTime = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("hour")}:${value("minute")}`;
+};
+const addMinutesToTime = (time: string, minutes: number) => {
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return time;
+  const [hours, remainingMinutes] = time.split(":").map(Number);
+  const totalMinutes = Math.min(hours * 60 + remainingMinutes + minutes, 23 * 60 + 59);
+  return `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`;
+};
 const reservationConflictDetails = (reservations: Reservation[]) => {
   const conflicts: Array<{ reservation: Reservation; other: Reservation }> = [];
   reservations.forEach((reservation) =>
@@ -592,17 +609,23 @@ export function ReservationModal({
   const initialSlot =
     initialSlots.find((slot) => slot.start === reservation?.start) ??
     initialSlots[0];
+  const initialKindValue = reservation?.kind ?? initialKind ?? "Aula";
+  const initialStart = reservation?.start ??
+    (initialKindValue === "Reserva" ? currentBrazilTime() : initialSlot?.start ?? "07:00");
   const [form, setForm] = useState({
     teacher: reservation?.teacher ?? (mode === "admin" ? "" : teacher.name),
     segment: initialSegment,
     subject: reservation?.subject ?? teacher.subject,
-    kind: reservation?.kind ?? initialKind ?? ("Aula" as ReservationKind),
+    kind: initialKindValue,
     className: initialClassName,
     room: initialRoom,
     period: initialPeriod,
     date: selectedInitialDate,
-    start: initialSlot?.start ?? reservation?.start ?? "07:00",
-    end: initialSlot?.end ?? reservation?.end ?? "07:45",
+    start: initialStart,
+    end: reservation?.end ??
+      (initialKindValue === "Reserva"
+        ? addMinutesToTime(initialStart, 30)
+        : initialSlot?.end ?? "07:45"),
     cart: initialCart,
     quantity: String(reservation?.quantity ?? 1),
     reservedChromebooks: reservation?.reservedChromebooks?.join(", ") ?? "",
@@ -675,6 +698,8 @@ export function ReservationModal({
         next.cart = "Reservas";
         next.className = "";
         next.room = "";
+        next.start = currentBrazilTime();
+        next.end = addMinutesToTime(next.start, 30);
       }
       if (key === "kind" && value === "Aula" && next.cart === "Reservas")
         next.cart = "Carrinho A";
@@ -725,6 +750,9 @@ export function ReservationModal({
           (item) => item.start === value,
         );
         if (slot) next.end = slot.end;
+      }
+      if (key === "start" && next.kind === "Reserva") {
+        next.end = addMinutesToTime(value, 30);
       }
       if (
         (key === "cart" || key === "period" || key === "kind" || key === "date") &&
@@ -1148,7 +1176,7 @@ export function ReservationModal({
             label="Início"
             hint={
               isReserve
-                ? "Escolha qualquer horário; a reserva não depende dos horários das aulas."
+                ? "O horário inicial acompanha a hora atual; o fim é sugerido 30 minutos depois. Ajuste o fim se precisar de mais tempo."
                 : "Horários conforme o cronograma do carrinho."
             }
           >
