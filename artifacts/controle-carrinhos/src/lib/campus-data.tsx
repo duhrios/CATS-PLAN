@@ -1992,21 +1992,56 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
   ): boolean => {
     if (!isWeekdayISO(data.date)) return false;
     if (data.kind === "Reserva" && !campusSettings.reservationsEnabled) return false;
+    if (data.kind === "Reserva" && data.start >= data.end) return false;
     if (data.kind === "Reserva" && data.quantity > campusSettings.reservationLimit) return false;
+    const availableReserveUnits = carts
+      .filter((cart) => cart.reserveCapacity > 0 || cart.reservedUnits.length > 0)
+      .flatMap((cart) =>
+        cart.reservedUnits.filter(
+          (unit) =>
+            !cart.unavailable &&
+            !cart.unavailableUnits.includes(unit) &&
+            !(cart.deletedUnits ?? []).includes(unit) &&
+            !cart.reserveAssignments?.[unit],
+        ),
+      );
+    const otherReservationsForDate = reservations.filter(
+      (item) =>
+        item.kind === "Reserva" &&
+        item.date === data.date &&
+        item.id !== id,
+    );
+    const reservedForDate = otherReservationsForDate.reduce(
+      (total, item) => total + item.quantity,
+      0,
+    );
+    if (
+      data.kind === "Reserva" &&
+      reservedForDate + data.quantity > availableReserveUnits.length
+    ) return false;
     const assignedReserveUnits =
       data.kind === "Reserva" && (!data.reservedChromebooks || data.reservedChromebooks.length === 0)
         ? (() => {
-            const candidates = carts
-            .filter((cart) => cart.reserveCapacity > 0 || cart.reservedUnits.length > 0)
-            .flatMap((cart) => cart.reservedUnits.filter((unit) => !cart.unavailable && !cart.unavailableUnits.includes(unit)))
-            .filter((unit) => !carts.some((cart) => cart.reserveAssignments?.[unit]))
-            .filter((unit) => !reservations.some((item) => item.kind === "Reserva" && item.id !== id && item.reservedChromebooks?.includes(unit)))
+            const alreadyAssignedForDate = new Set(
+              otherReservationsForDate.flatMap(
+                (item) => item.reservedChromebooks ?? [],
+              ),
+            );
+            const unassignedForDate = otherReservationsForDate.reduce(
+              (total, item) =>
+                total +
+                Math.max(0, item.quantity - (item.reservedChromebooks?.length ?? 0)),
+              0,
+            );
+            const candidates = availableReserveUnits
+            .filter((unit) => !alreadyAssignedForDate.has(unit))
             .reverse();
             const reserved = candidates.filter((unit) =>
               carts.some((cart) => cart.reservedUnits.includes(unit)),
             );
             const fallback = candidates.filter((unit) => !reserved.includes(unit));
-            return [...reserved, ...fallback].slice(0, data.quantity);
+            return [...reserved, ...fallback]
+              .slice(unassignedForDate, unassignedForDate + data.quantity);
           })()
         : data.reservedChromebooks?.filter(
             (unit) => !carts.some((cart) => cart.reserveAssignments?.[unit]),
@@ -2557,15 +2592,27 @@ export function CampusDataProvider({ children }: { children: ReactNode }) {
   };
 
   const reserveAvailable = useMemo(
-    () =>
-      carts.reduce(
+    () => {
+      const capacity = carts.reduce(
         (total, cart) =>
-          total + cart.reservedUnits.filter((unit) => !cart.reserveAssignments?.[unit]).length,
+          total +
+          cart.reservedUnits.filter(
+            (unit) =>
+              !cart.unavailable &&
+              !cart.unavailableUnits.includes(unit) &&
+              !(cart.deletedUnits ?? []).includes(unit) &&
+              !cart.reserveAssignments?.[unit],
+          ).length,
         0,
-      ) -
-      reservations
-        .filter((item) => item.kind === "Reserva")
-        .reduce((total, item) => total + item.quantity, 0),
+      );
+      return Math.max(
+        0,
+        capacity -
+          reservations
+            .filter((item) => item.kind === "Reserva" && item.date === todayISO())
+            .reduce((total, item) => total + item.quantity, 0),
+      );
+    },
     [carts, reservations],
   );
   const teacherReserved = useMemo(

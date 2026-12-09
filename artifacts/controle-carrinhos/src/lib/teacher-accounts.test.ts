@@ -153,7 +153,7 @@ describe("teacher account API client", () => {
         id: "24",
         name: "Invalid",
         email: "invalid@escola.com.br",
-        segment: "Unknown",
+        segment: "",
         subject: "",
         className: "",
         mustSetPassword: false,

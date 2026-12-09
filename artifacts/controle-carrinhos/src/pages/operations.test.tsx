@@ -572,6 +572,108 @@ describe("reservation modal teacher selection", () => {
     })));
   });
 
+  it("allows a Chromebook reservation outside lesson hours for a custom duration", async () => {
+    const onSave = vi.fn().mockResolvedValue(true);
+    useCampusData.mockReturnValue({
+      carts: [{
+        id: "cart-b",
+        name: "Carrinho B",
+        total: 1,
+        available: 1,
+        unavailable: false,
+        unavailableUnits: [],
+        deletedUnits: [],
+        reservedUnits: ["B1"],
+        reserveAssignments: {},
+      }],
+      reservations: [],
+      wifiRooms: [],
+      wifiPoints: [],
+      movementSettings: { allowCartATransitionScheduling: false },
+      campusSettings: { reservationsEnabled: true, reservationLimit: 10 },
+      cartSchedules: {},
+    });
+
+    render(
+      <ReservationModal
+        mode="user"
+        initialKind="Reserva"
+        onClose={vi.fn()}
+        onSave={onSave}
+        teacher={{ name: "Ana Souza", segment: "Fundamental 2", subject: "Ciências" }}
+        reserveAvailable={1}
+        teacherReserved={0}
+      />,
+    );
+
+    fireEvent.change(screen.getByTestId("input-reservation-date"), {
+      target: { value: "2030-10-11" },
+    });
+    fireEvent.change(screen.getByTestId("input-reservation-start"), {
+      target: { value: "06:20" },
+    });
+    fireEvent.change(screen.getByTestId("input-reservation-end"), {
+      target: { value: "22:30" },
+    });
+
+    expect(screen.getByTestId("button-save-reservation")).toBeEnabled();
+    fireEvent.submit(screen.getByTestId("form-reservation"));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "Reserva",
+      date: "2030-10-11",
+      start: "06:20",
+      end: "22:30",
+    })));
+  });
+
+  it("rejects a Chromebook reservation that would continue past the selected day", async () => {
+    const onSave = vi.fn();
+    useCampusData.mockReturnValue({
+      carts: [{
+        id: "cart-b",
+        name: "Carrinho B",
+        total: 1,
+        available: 1,
+        unavailable: false,
+        unavailableUnits: [],
+        deletedUnits: [],
+        reservedUnits: ["B1"],
+        reserveAssignments: {},
+      }],
+      reservations: [],
+      wifiRooms: [],
+      wifiPoints: [],
+      movementSettings: { allowCartATransitionScheduling: false },
+      campusSettings: { reservationsEnabled: true, reservationLimit: 10 },
+      cartSchedules: {},
+    });
+
+    render(
+      <ReservationModal
+        mode="user"
+        initialKind="Reserva"
+        onClose={vi.fn()}
+        onSave={onSave}
+        teacher={{ name: "Ana Souza", segment: "Fundamental 2", subject: "Ciências" }}
+        reserveAvailable={1}
+        teacherReserved={0}
+      />,
+    );
+    fireEvent.change(screen.getByTestId("input-reservation-start"), {
+      target: { value: "20:00" },
+    });
+    fireEvent.change(screen.getByTestId("input-reservation-end"), {
+      target: { value: "08:00" },
+    });
+    fireEvent.submit(screen.getByTestId("form-reservation"));
+
+    expect(await screen.findByTestId("text-reservation-error")).toHaveTextContent(
+      "O horário de devolução deve ser posterior ao início e ocorrer no mesmo dia.",
+    );
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it("rejects a teacher reservation dated before today", async () => {
     const yesterday = new Date(`${todayISO()}T12:00:00Z`);
     yesterday.setUTCDate(yesterday.getUTCDate() - 1);

@@ -4,6 +4,7 @@ export type ReservationTimeWindow = {
 };
 
 export type ReservationPolicy = {
+  reservationsEnabled?: boolean;
   sameDayBookingEnabled?: boolean;
   sameDayBookingWindows?: ReservationTimeWindow[];
   reservationFreezeHours?: number;

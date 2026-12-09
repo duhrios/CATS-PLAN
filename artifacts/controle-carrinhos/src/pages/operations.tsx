@@ -549,7 +549,6 @@ export function ReservationModal({
   onSave,
   teacher,
   reserveAvailable,
-  teacherReserved,
 }: {
   reservation?: Reservation;
   initialDate?: string;
@@ -643,17 +642,28 @@ export function ReservationModal({
   const selectedTeacherAccount = teacherAccounts.find(
     (account) => account.id === selectedTeacherAccountId,
   );
+  const reserveReservationsForDate = reservations.filter(
+    (item) =>
+      item.kind === "Reserva" &&
+      item.date === form.date &&
+      item.id !== reservation?.id,
+  );
   const selectedTeacherReserved = mode === "admin" && selectedTeacherAccount
-    ? reservations
+    ? reserveReservationsForDate
         .filter((item) =>
           item.teacherAccountId === selectedTeacherAccount.id ||
           (!item.teacherAccountId &&
             normalizeTeacherName(item.teacher) ===
               normalizeTeacherName(selectedTeacherAccount.name)),
         )
-        .filter((item) => item.kind === "Reserva")
         .reduce((total, item) => total + item.quantity, 0)
-    : teacherReserved;
+    : reserveReservationsForDate
+        .filter(
+          (item) =>
+            normalizeTeacherName(item.teacher) ===
+            normalizeTeacherName(teacher.name),
+        )
+        .reduce((total, item) => total + item.quantity, 0);
   const eligibleEntries = classEntries.filter(
     (item) => item.segment === form.segment,
   );
@@ -764,6 +774,28 @@ export function ReservationModal({
     );
   const isReserve = form.kind === "Reserva";
   const weekendBlocked = !isWeekdayISO(form.date);
+  const reserveCapacity = carts.some((cart) => Array.isArray(cart.reservedUnits))
+    ? carts.reduce(
+        (total, cart) =>
+          total +
+          (cart.reservedUnits ?? []).filter(
+            (unit) =>
+              !cart.unavailable &&
+              !(cart.unavailableUnits ?? []).includes(unit) &&
+              !(cart.deletedUnits ?? []).includes(unit) &&
+              !cart.reserveAssignments?.[unit],
+          ).length,
+        0,
+      )
+    : reserveAvailable +
+      reservations
+        .filter((item) => item.kind === "Reserva" && item.date === todayISO())
+        .reduce((total, item) => total + item.quantity, 0);
+  const reserveAvailableForDate = Math.max(
+    0,
+    reserveCapacity -
+      reserveReservationsForDate.reduce((total, item) => total + item.quantity, 0),
+  );
   const availableSchedule = isReserve
     ? []
     : scheduleFor(form.cart, form.period, form.date).filter(
@@ -779,9 +811,7 @@ export function ReservationModal({
   );
   const maxForTeacher = Math.max(
     0,
-    campusSettings.reservationLimit -
-      selectedTeacherReserved +
-      (reservation?.kind === "Reserva" ? reservation.quantity : 0),
+    campusSettings.reservationLimit - selectedTeacherReserved,
   );
   const selectTeacher = (accountId: string) => {
     setSelectedTeacherAccountId(accountId);
@@ -829,6 +859,12 @@ export function ReservationModal({
             setError("As reservas de Chromebooks estão desativadas pelo administrador.");
             return;
           }
+          if (isReserve && form.start >= form.end) {
+            setError(
+              "O horário de devolução deve ser posterior ao início e ocorrer no mesmo dia.",
+            );
+            return;
+          }
           if (isReserve && quantity > maxForTeacher) {
             setError(
               `Você pode reservar no máximo ${maxForTeacher} Chromebook(s).`,
@@ -837,17 +873,19 @@ export function ReservationModal({
           }
           if (
             isReserve &&
-            quantity >
-              reserveAvailable +
-                (reservation?.kind === "Reserva" ? reservation.quantity : 0)
+            quantity > reserveAvailableForDate
           ) {
             setError(
-              "Os Chromebooks de reserva estão indisponíveis neste momento.",
+              "Não há Chromebooks suficientes disponíveis para esta data.",
             );
             return;
           }
           if (weekendBlocked) {
-            setError("As aulas só podem ser agendadas em dias úteis.");
+            setError(
+              isReserve
+                ? "As solicitações de Chromebook Reserva só podem ser feitas em dias úteis."
+                : "As aulas só podem ser agendadas em dias úteis.",
+            );
             return;
           }
           if (!isReserve && !selectedScheduleSlot) {
@@ -1110,7 +1148,7 @@ export function ReservationModal({
             label="Início"
             hint={
               isReserve
-                ? "A reserva pode ser solicitada em qualquer horário."
+                ? "Escolha qualquer horário; a reserva não depende dos horários das aulas."
                 : "Horários conforme o cronograma do carrinho."
             }
           >
@@ -1140,11 +1178,19 @@ export function ReservationModal({
               </select>
             )}
           </Field>
-          <Field label="Fim">
+          <Field
+            label={isReserve ? "Fim / devolução" : "Fim"}
+            hint={
+              isReserve
+                ? "Defina o tempo de uso; a devolução deve ocorrer no mesmo dia."
+                : undefined
+            }
+          >
             {isReserve ? (
               <input
                 required
                 type="time"
+                max="23:59"
                 value={form.end}
                 onChange={(event) => update("end", event.target.value)}
                 className={inputClass}
@@ -1161,13 +1207,13 @@ export function ReservationModal({
           </Field>
           {isReserve && (
             <div className="rounded-xl border border-[hsl(var(--accent)/.45)] bg-[hsl(var(--accent)/.1)] px-3 py-3 text-xs leading-5 text-[hsl(34_60%_32%)]">
-              As reservas são priorizadas nos carrinhos B e C. O Carrinho A só será usado se você marcar unidades dele no Bloco Reservas.
+              A reserva é válida para a data escolhida. O equipamento deve ser devolvido até o fim desse dia.
             </div>
           )}
           {isReserve && (
             <Field
               label="Quantidade"
-              hint={`Limite por professor: ${campusSettings.reservationLimit}. Disponíveis agora: ${Math.max(0, reserveAvailable)}.`}
+              hint={`Limite por professor: ${campusSettings.reservationLimit}. Disponíveis nesta data: ${reserveAvailableForDate}.`}
             >
               <input
                 required
@@ -1205,9 +1251,11 @@ export function ReservationModal({
               : changeWindowBlocked
                 ? `A alteração está bloqueada nas últimas ${freezeHours} hora(s) antes da aula. Procure o TI.`
               : weekendBlocked
-                ? "Agendamentos só podem ser feitos de segunda a sexta-feira."
+                ? isReserve
+                  ? "As solicitações de Chromebook Reserva só podem ser feitas em dias úteis."
+                  : "Agendamentos só podem ser feitos de segunda a sexta-feira."
                 : isReserve
-                  ? "Chromebooks de reserva podem ser solicitados em qualquer horário."
+                  ? "Chromebooks de reserva podem ser solicitados em qualquer horário e utilizados pelo período necessário, com devolução no mesmo dia."
                   : freezeEnabled
                     ? `Cancelamentos e alterações de horário ficam bloqueados nas últimas ${freezeHours} hora(s) antes da aula.`
                     : "Cancelamentos e alterações de aulas futuras estão liberados até o início da aula."}
@@ -1251,7 +1299,12 @@ export function ReservationModal({
           </Button>
           <Button
             type="submit"
-            disabled={sameDayBlocked || changeWindowBlocked || weekendBlocked || saving}
+            disabled={
+              sameDayBlocked ||
+              changeWindowBlocked ||
+              weekendBlocked ||
+              saving
+            }
             data-testid="button-save-reservation"
           >
             <Check size={15} />{" "}
@@ -1969,7 +2022,7 @@ export function CartsPage({ readOnly = false }: { readOnly?: boolean }) {
         .includes(query.toLowerCase()),
   );
   const reserveUsed = reservations
-    .filter((item) => item.kind === "Reserva")
+    .filter((item) => item.kind === "Reserva" && item.date === todayISO())
     .reduce((total, item) => total + item.quantity, 0);
   const reserveUnits = carts.flatMap((cart) =>
     cart.reservedUnits.map((unit) => ({ unit, cartName: cart.name })),

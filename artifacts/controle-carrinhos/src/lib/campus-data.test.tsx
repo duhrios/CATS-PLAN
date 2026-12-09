@@ -812,8 +812,9 @@ describe('Campus data core logic', () => {
 
   it('automatically assigns available units to a reserve request', () => {
     const { result } = renderHook(() => useCampusData(), { wrapper });
-    const base = { date: '2026-10-01' };
+    const base = { date: '2030-10-11' };
     const before = result.current.reservations.length;
+    const availableToday = result.current.reserveAvailable;
 
     act(() => {
       expect(result.current.saveReservation({
@@ -824,8 +825,8 @@ describe('Campus data core logic', () => {
         room: 'Sala 16',
         period: 'Tarde',
         date: base.date,
-        start: '16:00',
-        end: '16:45',
+        start: '06:20',
+        end: '22:30',
         cart: 'Carrinho B',
         kind: 'Reserva',
         quantity: 3,
@@ -836,6 +837,7 @@ describe('Campus data core logic', () => {
     expect(result.current.reservations).toHaveLength(before + 1);
     expect(created?.reservedChromebooks).toHaveLength(3);
     expect(new Set(created?.reservedChromebooks).size).toBe(3);
+    expect(result.current.reserveAvailable).toBe(availableToday);
   });
 
   it('counts the reserve block dynamically and keeps Carrinho A behind B/C with confirmation', () => {

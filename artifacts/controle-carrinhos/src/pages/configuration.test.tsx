@@ -308,6 +308,7 @@ describe("configuration data maintenance", () => {
     });
     fireEvent.click(reserveDetailsButton);
     const enabledToggle = screen.getByTestId("toggle-reservations-enabled");
+    expect(screen.getByText("Controle compartilhado para ADM/TI. Ative para receber solicitações; quando desativado, professores não podem solicitar. A reserva não segue os horários de aula e deve ser devolvida no mesmo dia.")).toBeInTheDocument();
     expect(enabledToggle).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(enabledToggle);
     expect(updateCampusSettings).toHaveBeenLastCalledWith(expect.objectContaining({

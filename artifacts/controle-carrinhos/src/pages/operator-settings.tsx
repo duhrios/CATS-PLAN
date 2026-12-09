@@ -34,12 +34,14 @@ import {
   probeNativeMovementAlert,
   showNativeMovementAlert,
 } from "@/lib/native-movement-alert";
+import { useCampusData } from "@/lib/campus-data";
 
 export function OperatorSettingsPage({
   embedded = false,
 }: {
   embedded?: boolean;
 }) {
+  const { campusSettings, updateCampusSettings } = useCampusData();
   const [settings, setSettings] =
     useState<OperatorSettings>(readOperatorSettings);
   const [toneUploadError, setToneUploadError] = useState("");
@@ -226,6 +228,35 @@ export function OperatorSettingsPage({
             </Button>
           }
         />
+      )}
+      {!embedded && (
+        <SectionCard
+          title="Disponibilidade de Chromebook Reserva"
+          eyebrow="Configuração compartilhada"
+          defaultExpanded
+        >
+          <div className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
+            <div>
+              <p className="text-sm font-semibold">Permitir solicitações de professores</p>
+              <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                Quando desativado, novas solicitações ficam bloqueadas. Os Chromebooks podem ser usados em qualquer horário e devem ser devolvidos no mesmo dia.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => updateCampusSettings({
+                ...campusSettings,
+                reservationsEnabled: !campusSettings.reservationsEnabled,
+              })}
+              aria-pressed={campusSettings.reservationsEnabled}
+              aria-label="Permitir solicitações de professores"
+              className="shrink-0 rounded-full border border-[hsl(var(--border))] px-3 py-1 text-xs font-semibold text-[hsl(var(--primary))] transition hover:border-[hsl(var(--primary)/.55)] hover:bg-[hsl(var(--primary)/.06)]"
+              data-testid="toggle-operator-reservations-enabled"
+            >
+              {campusSettings.reservationsEnabled ? "Ativa" : "Desativada"}
+            </button>
+          </div>
+        </SectionCard>
       )}
       <SectionCard
         title="Lembretes de movimentação"

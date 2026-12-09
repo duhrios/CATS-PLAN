@@ -699,9 +699,9 @@ export function ConfigurationPage() {
           aria-label="Mostrar detalhes da Categoria Reservas"
           className="min-w-0 flex-1 text-left"
         >
-          <span className="block text-sm font-semibold">Disponibilizar reservas</span>
+          <span className="block text-sm font-semibold">Permitir solicitações de Chromebook Reserva</span>
           <span className="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">
-            A reserva usa os carrinhos B e C. Sem Chromebooks escolhidos, os últimos disponíveis serão separados.
+            Controle compartilhado para ADM/TI. Ative para receber solicitações; quando desativado, professores não podem solicitar. A reserva não segue os horários de aula e deve ser devolvida no mesmo dia.
           </span>
         </button>
         <button

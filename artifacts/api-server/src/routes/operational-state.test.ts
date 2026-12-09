@@ -264,7 +264,10 @@ describe("operational state validation", () => {
         { reservationId: 17, status: "Não movido" },
       ],
       "controle-carrinhos-movement-settings": { autoComplete: false },
-      "controle-carrinhos-campus-settings": { campusName: "Campus" },
+      "controle-carrinhos-campus-settings": {
+        campusName: "Campus",
+        reservationsEnabled: true,
+      },
     };
     const nextState = {
       ...previousState,
@@ -299,6 +302,20 @@ describe("operational state validation", () => {
     expect(operatorOperationalStateUpdateAllowed(previousState, {
       ...nextState,
       "controle-carrinhos-movements": [],
+    })).toBe(false);
+    expect(operatorOperationalStateUpdateAllowed(previousState, {
+      ...nextState,
+      "controle-carrinhos-campus-settings": {
+        campusName: "Campus",
+        reservationsEnabled: false,
+      },
+    })).toBe(true);
+    expect(operatorOperationalStateUpdateAllowed(previousState, {
+      ...nextState,
+      "controle-carrinhos-campus-settings": {
+        campusName: "Campus",
+        reservationLimit: 20,
+      },
     })).toBe(false);
   });
 

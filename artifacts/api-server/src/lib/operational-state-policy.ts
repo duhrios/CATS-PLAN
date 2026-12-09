@@ -7,6 +7,7 @@ export const reservationPolicyFromOperationalState = (
   state: unknown,
 ): ReservationPolicy => {
   const defaults: ReservationPolicy = {
+    reservationsEnabled: true,
     sameDayBookingEnabled: false,
     sameDayBookingWindows: [],
     reservationFreezeHours: 24,
@@ -15,6 +16,7 @@ export const reservationPolicyFromOperationalState = (
   const campusSettings = state["controle-carrinhos-campus-settings"];
   if (!isRecord(campusSettings)) return defaults;
   return {
+    reservationsEnabled: campusSettings.reservationsEnabled !== false,
     sameDayBookingEnabled: campusSettings.sameDayBookingEnabled === true,
     sameDayBookingWindows: Array.isArray(campusSettings.sameDayBookingWindows)
       ? campusSettings.sameDayBookingWindows as ReservationPolicy["sameDayBookingWindows"]

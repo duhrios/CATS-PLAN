@@ -10,6 +10,7 @@ const {
   probeNativeMovementAlert,
   readOperatorSettings,
   showNativeMovementAlert,
+  updateCampusSettings,
 } = vi.hoisted(() => ({
   hideNativeMovementAlert: vi.fn(),
   nativeAlertEventListener: { current: undefined as
@@ -20,6 +21,27 @@ const {
   probeNativeMovementAlert: vi.fn(),
   readOperatorSettings: vi.fn(),
   showNativeMovementAlert: vi.fn(),
+  updateCampusSettings: vi.fn(),
+}));
+
+vi.mock("@/lib/campus-data", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/campus-data")>(),
+  useCampusData: () => ({
+    campusSettings: {
+      campusName: "Unidade",
+      coordinatorName: "TI",
+      agendaLabel: "Agenda",
+      reservationsEnabled: false,
+      reservationLimit: 10,
+      sameDayBookingEnabled: false,
+      sameDayBookingWindows: [],
+      reservationFreezeEnabled: true,
+      reservationFreezeHours: 24,
+      sessionDurationHours: 12,
+      reserveUnits: [],
+    },
+    updateCampusSettings,
+  }),
 }));
 
 vi.mock("@/lib/operator-settings", () => ({
@@ -62,12 +84,26 @@ describe("operator custom tone settings", () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.clearAllMocks();
+    updateCampusSettings.mockReset();
     readOperatorSettings.mockReturnValue(baseSettings);
     playOperatorAlert.mockReturnValue(vi.fn());
     probeNativeMovementAlert.mockResolvedValue(false);
     showNativeMovementAlert.mockResolvedValue(false);
     hideNativeMovementAlert.mockResolvedValue(undefined);
     nativeAlertEventListener.current = undefined;
+  });
+
+  it("lets TI enable shared Chromebook reserve requests", () => {
+    render(<OperatorSettingsPage />);
+
+    const toggle = screen.getByTestId("toggle-operator-reservations-enabled");
+    expect(toggle).toHaveTextContent("Desativada");
+    fireEvent.click(toggle);
+
+    expect(updateCampusSettings).toHaveBeenCalledWith(expect.objectContaining({
+      reservationsEnabled: true,
+      reservationLimit: 10,
+    }));
   });
 
   it("uses a styled file picker and saves a selected audio file", async () => {

@@ -329,14 +329,36 @@ export const operatorOperationalStateUpdateAllowed = (
 ) => {
   const movementsKey = "controle-carrinhos-movements";
   const wifiPointsKey = "controle-carrinhos-wifi-points";
+  const campusSettingsKey = "controle-carrinhos-campus-settings";
+  const previousCampusSettings = isRecord(previousState[campusSettingsKey])
+    ? previousState[campusSettingsKey]
+    : {};
+  const nextCampusSettings = isRecord(nextState[campusSettingsKey])
+    ? nextState[campusSettingsKey]
+    : {};
+  const {
+    reservationsEnabled: previousReservationsEnabled,
+    ...previousOtherSettings
+  } = previousCampusSettings;
+  const {
+    reservationsEnabled: nextReservationsEnabled,
+    ...nextOtherSettings
+  } = nextCampusSettings;
+  const campusSettingsAllowed =
+    sameStateValue(previousOtherSettings, nextOtherSettings) &&
+    (previousReservationsEnabled === nextReservationsEnabled ||
+      (typeof nextReservationsEnabled === "boolean" &&
+        (previousReservationsEnabled === undefined ||
+          typeof previousReservationsEnabled === "boolean")));
   for (const key of allowedKeys) {
     if (
       key !== movementsKey &&
       key !== wifiPointsKey &&
+      key !== campusSettingsKey &&
       !sameStateValue(previousState[key], nextState[key])
     ) return false;
   }
-  return operatorMovementsUpdateAllowed(
+  return campusSettingsAllowed && operatorMovementsUpdateAllowed(
     previousState[movementsKey],
     nextState[movementsKey],
   ) && operatorWifiPointUpdateAllowed(

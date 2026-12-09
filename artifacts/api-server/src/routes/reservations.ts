@@ -174,6 +174,7 @@ const saveReservation = async (
   try {
     const body = req.body as Record<string, unknown>;
     const scheduledDate = requiredText(body.scheduledDate, "Data");
+    const kind = body.kind === "Reserva" ? "Reserva" : "Aula";
     const parsedDate = new Date(`${scheduledDate}T12:00:00Z`);
     if (
       !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate) ||
@@ -187,6 +188,12 @@ const saveReservation = async (
     }
     const startTime = requiredText(body.startTime, "Início");
     const endTime = requiredText(body.endTime, "Fim");
+    if (
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)
+    ) {
+      throw new Error("Informe horários válidos entre 00:00 e 23:59.");
+    }
     const period = requiredText(body.period, "Período");
     const cartId = Number(body.cartId);
     const session = getAuthSession(req);
@@ -218,7 +225,6 @@ const saveReservation = async (
       }
       linkedTeacher = teacher;
     }
-    const kind = body.kind === "Reserva" ? "Reserva" : "Aula";
     const teacherName = linkedTeacher?.name ?? requiredText(body.teacherName, "Professor");
     if (
       session?.role === "user" &&
@@ -323,18 +329,20 @@ const saveReservation = async (
     }
 
     const saved = await db.transaction(async (tx) => {
-      const conflicts = await tx
-        .select({ id: reservationsTable.id })
-        .from(reservationsTable)
-        .where(and(
-          eq(reservationsTable.scheduledDate, scheduledDate),
-          eq(reservationsTable.cartId, cartId),
-          eq(reservationsTable.kind, kind),
-          lt(reservationsTable.startTime, endTime),
-          gt(reservationsTable.endTime, startTime),
-          ...(reservationId ? [ne(reservationsTable.id, reservationId)] : []),
-        ))
-        .limit(1);
+      const conflicts = kind === "Aula"
+        ? await tx
+            .select({ id: reservationsTable.id })
+            .from(reservationsTable)
+            .where(and(
+              eq(reservationsTable.scheduledDate, scheduledDate),
+              eq(reservationsTable.cartId, cartId),
+              eq(reservationsTable.kind, kind),
+              lt(reservationsTable.startTime, endTime),
+              gt(reservationsTable.endTime, startTime),
+              ...(reservationId ? [ne(reservationsTable.id, reservationId)] : []),
+            ))
+            .limit(1)
+        : [];
       if (conflicts.length) {
         throw new Error("Já existe um agendamento para este carrinho nesse intervalo.");
       }
@@ -356,6 +364,12 @@ const saveReservation = async (
           throw new Error("O estado operacional salvo está inválido.");
         }
         const sharedState = state as Record<string, unknown>;
+        if (
+          kind === "Reserva" &&
+          reservationPolicyFromOperationalState(sharedState).reservationsEnabled === false
+        ) {
+          throw new Error("As reservas de Chromebooks estão desativadas pelo administrador.");
+        }
         const operationalCarts = operationalCartsFromState(sharedState);
         const operationalCart = operationalCarts?.find(
           (item) => item.code === cart.code && item.name === cart.name,
@@ -423,6 +437,7 @@ const saveReservation = async (
           .from(reservationsTable)
           .where(and(
             eq(reservationsTable.kind, "Reserva"),
+            eq(reservationsTable.scheduledDate, scheduledDate),
             ...(reservationId ? [ne(reservationsTable.id, reservationId)] : []),
           ));
         const requestedUnits = otherReservations.reduce(
@@ -515,7 +530,8 @@ const saveReservation = async (
       message.startsWith("Carrinho indisponível") ||
       message.startsWith("O carrinho não está mais ativo") ||
       message.startsWith("O horário selecionado") ||
-      message.startsWith("Este horário de transição");
+      message.startsWith("Este horário de transição") ||
+      message.startsWith("As reservas de Chromebooks estão desativadas");
     return res.status(conflict ? 409 : 400).json({ error: message });
   }
 };
